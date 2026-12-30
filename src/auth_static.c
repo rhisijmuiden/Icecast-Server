@@ -15,13 +15,22 @@
 #endif
 
 /* for strcmp() and strdup() */
+#include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 #include <stdbool.h>
+#include <time.h>
+#ifndef _WIN32
+#include <sys/socket.h>
+#include <arpa/inet.h>
+#endif
+
+#include "common/thread/thread.h"
 
 #include "auth.h"
 #include "cfgfile.h"
 #include "client.h"
+#include "connection.h"
 #include "util.h"
 #include "util_crypt.h"
 
@@ -36,11 +45,145 @@ typedef struct auth_static {
     bool is_hashed;
 } auth_static_t;
 
+/* Slow down guessing of passwords.
+ * Every network and user name together get BRAKE_BURST wrong passwords, and one
+ * more every BRAKE_REFILL seconds. Correct passwords cost nothing, but are
+ * refused as well while the budget is used up: otherwise guessing would go on.
+ */
+#define BRAKE_ENTRIES   512
+#define BRAKE_BURST     10
+#define BRAKE_REFILL    6 /* seconds */
+
+typedef struct {
+    char network[64];
+    char username[64];
+    unsigned int failures; /* 0: unused */
+    time_t since; /* time up to which the refill was accounted for */
+} auth_brake_t;
+
+static auth_brake_t auth_brake[BRAKE_ENTRIES];
+static mutex_t auth_brake_lock;
+
+void auth_static_initialize(void)
+{
+    memset(auth_brake, 0, sizeof(auth_brake));
+    thread_mutex_create(&auth_brake_lock);
+}
+
+void auth_static_shutdown(void)
+{
+    thread_mutex_destroy(&auth_brake_lock);
+}
+
+/* An IPv6 user normally owns a whole /64, so that counts as one.
+ * Returns false for this machine: the admin panel and proxies come from there.
+ */
+static bool brake_network(char *out, size_t len, const char *ip)
+{
+    if (!ip || strncmp(ip, "127.", 4) == 0 || strncmp(ip, "::ffff:127.", 11) == 0 || strcmp(ip, "::1") == 0)
+        return false;
+
+    snprintf(out, len, "%s", ip);
+#ifndef _WIN32
+    {
+        unsigned char addr[16];
+        static const unsigned char mapped[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff};
+
+        if (inet_pton(AF_INET6, ip, addr) == 1 && memcmp(addr, mapped, sizeof(mapped)) != 0) {
+            memset(addr + 8, 0, 8);
+            inet_ntop(AF_INET6, addr, out, len);
+        }
+    }
+#endif
+    return true;
+}
+
+/* The caller holds the lock. */
+static auth_brake_t *brake_find(const char *network, const char *username, time_t now)
+{
+    size_t i;
+
+    for (i = 0; i < BRAKE_ENTRIES; i++) {
+        auth_brake_t *e = &auth_brake[i];
+        time_t refill;
+
+        if (!e->failures || strcmp(e->network, network) != 0 || strncmp(e->username, username, sizeof(e->username) - 1) != 0)
+            continue;
+
+        if (now < e->since)
+            e->since = now;
+        refill = (now - e->since) / BRAKE_REFILL;
+        if (refill >= (time_t)e->failures) {
+            e->failures = 0;
+            return NULL;
+        }
+        e->failures -= refill;
+        e->since += refill * BRAKE_REFILL;
+        return e;
+    }
+
+    return NULL;
+}
+
+static bool brake_is_on(const char *network, const char *username)
+{
+    auth_brake_t *e;
+    bool ret;
+
+    thread_mutex_lock(&auth_brake_lock);
+    e = brake_find(network, username, time(NULL));
+    ret = e && e->failures >= BRAKE_BURST;
+    thread_mutex_unlock(&auth_brake_lock);
+
+    return ret;
+}
+
+static void brake_count(const char *network, const char *username)
+{
+    time_t now = time(NULL);
+    auth_brake_t *e;
+    bool on;
+
+    thread_mutex_lock(&auth_brake_lock);
+    e = brake_find(network, username, now);
+    if (!e) {
+        size_t i;
+
+        /* a free entry, or else the one that was quiet for the longest time */
+        e = &auth_brake[0];
+        for (i = 0; i < BRAKE_ENTRIES && e->failures; i++) {
+            if (!auth_brake[i].failures || auth_brake[i].since < e->since)
+                e = &auth_brake[i];
+        }
+        snprintf(e->network, sizeof(e->network), "%s", network);
+        snprintf(e->username, sizeof(e->username), "%s", username);
+        e->failures = 0;
+        e->since = now;
+    }
+    e->failures++;
+    on = e->failures == BRAKE_BURST;
+    thread_mutex_unlock(&auth_brake_lock);
+
+    if (on)
+        ICECAST_LOG_WARN("Too many wrong passwords for user %#H from %s, slowing down", username, network);
+}
+
+static bool static_password_ok(const auth_static_t *auth_info, const char *password)
+{
+    if (auth_info->is_hashed)
+        return util_crypt_check(password, auth_info->password);
+
+    return strcmp(auth_info->password, password) == 0;
+}
+
 static auth_result static_auth(auth_client *auth_user)
 {
     client_t        *client     = auth_user->client;
     auth_t          *auth       = client->auth;
     auth_static_t   *auth_info  = auth->state;
+    const char      *username;
+    char             network[64];
+    bool             brake;
 
     if (auth_info->username) {
         if (!client->username)
@@ -52,14 +195,16 @@ static auth_result static_auth(auth_client *auth_user)
     if (!client->password)
         return AUTH_NOMATCH;
 
-    if (auth_info->is_hashed) {
-        if (!util_crypt_check(client->password, auth_info->password))
-            return AUTH_FAILED;
-    } else {
-        if (strcmp(auth_info->password, client->password) != 0)
-            return AUTH_FAILED;
-    }
+    username = auth_info->username ? auth_info->username : "";
+    brake = brake_network(network, sizeof(network), client->con->ip);
+    if (brake && brake_is_on(network, username))
+        return AUTH_FAILED;
 
+    if (!static_password_ok(auth_info, client->password)) {
+        if (brake)
+            brake_count(network, username);
+        return AUTH_FAILED;
+    }
 
     if (auth_info->action != AUTH_ALTER_NOOP) {
         if (auth_alter_client(auth, auth_user, auth_info->action, auth_info->arg) != 0) {

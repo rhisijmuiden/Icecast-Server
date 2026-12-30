@@ -182,11 +182,16 @@ func TestConfigEndpoints(t *testing.T) {
 			t.Error(u, out)
 		}
 	}
-	if out := c.want(200, "PUT", "/relays", `{"mount":"/r","url":"https://up.example/x"}`); out["url"] != "https://up.example/x" {
+	if out := c.want(200, "PUT", "/relays", `{"mount":"/r","url":"https://up.example/x","password":"pw"}`); out["url"] != "https://up.example/x" {
 		t.Error(out)
 	}
 	if out := c.want(200, "PUT", "/relays", `{"mount":"/r","url":"http://up.example:8000/x","clearPassword":true}`); out["hasPassword"] != false {
 		t.Error("clearPassword")
+	}
+	c.want(200, "PUT", "/relays", `{"mount":"/r","url":"http://up.example:8000/x","password":"pw"}`)
+	c.want(200, "PUT", "/relays", `{"mount":"/r","url":"http://up.example:8000/y"}`)
+	if out := c.want(422, "PUT", "/relays", `{"mount":"/r","url":"http://evil.example/x"}`); field(out) != "password" {
+		t.Error("a stored password went to another server", out)
 	}
 	c.want(204, "DELETE", "/relays?mount=/r", "")
 	c.want(422, "PUT", "/settings", `{"hostname":"x y"}`)
@@ -209,6 +214,9 @@ func TestConfigEndpoints(t *testing.T) {
 	if out := c.want(200, "GET", "/mail", ""); out["hasPassword"] != true || out["password"] != nil || out["lang"] != "nl" {
 		t.Error(out)
 	}
+	if out := c.want(422, "PUT", "/mail", `{"host":"evil.example"}`); field(out) != "password" {
+		t.Error("a stored password went to another server", out)
+	}
 	saved, _ := os.ReadFile(filepath.Join(s.StateDir, "settings.json"))
 	if strings.Contains(string(saved), "mailsecret") {
 		t.Error("mail password is stored in plain text")
@@ -216,11 +224,15 @@ func TestConfigEndpoints(t *testing.T) {
 	c.want(200, "POST", "/mail/dkim", `{"domain":"example.org","selector":"ice"}`)
 
 	// Export, change, import: everything is back and the session survives.
-	exported, _ := json.Marshal(c.want(200, "GET", "/backup/export", ""))
+	exported, _ := json.Marshal(c.want(200, "POST", "/backup/export", `{"currentPassword":"startpass1"}`))
 	c.want(204, "PUT", "/passwords", `{"kind":"admin","password":"longenough1","currentPassword":"startpass1"}`)
 	c.want(204, "DELETE", "/mounts?mount=/live", "")
 	c.want(200, "PUT", "/mail", `{"password":"other"}`)
-	c.want(200, "POST", "/backup/import", string(exported))
+	c.want(422, "POST", "/backup/import", string(exported))
+	c.want(200, "POST", "/backup/import", `{"currentPassword":"longenough1",`+string(exported[1:]))
+	if out := c.want(422, "POST", "/backup/export", `{"currentPassword":"bad"}`); field(out) != "currentPassword" {
+		t.Error(out)
+	}
 	c.want(200, "GET", "/session", "")
 	conf, _ := s.File.Load()
 	if conf.Password(iceconf.Admin) != "startpass1" || len(conf.Mounts()) != 1 {
@@ -229,11 +241,11 @@ func TestConfigEndpoints(t *testing.T) {
 	if pw, _ := s.State.Unseal(s.State.Get().Mail.Password); pw != "mailsecret" {
 		t.Error("mail password not imported")
 	}
-	c.want(422, "POST", "/backup/import", `{"format":"icecast-panel-backup","version":1,"icecastXml":"<!DOCTYPE x><icecast/>"}`)
+	c.want(422, "POST", "/backup/import", `{"currentPassword":"startpass1","format":"icecast-panel-backup","version":1,"icecastXml":"<!DOCTYPE x><icecast/>"}`)
 	items := c.want(200, "GET", "/backups", "")["items"].([]any)
 	id := items[len(items)-1].(map[string]any)["id"].(string)
-	c.want(200, "POST", "/backups/restore", `{"id":"`+id+`"}`)
-	c.want(404, "POST", "/backups/restore", `{"id":"../icecast"}`)
+	c.want(200, "POST", "/backups/restore", `{"currentPassword":"startpass1","id":"`+id+`"}`)
+	c.want(404, "POST", "/backups/restore", `{"currentPassword":"startpass1","id":"../icecast"}`)
 
 	c.want(202, "POST", "/restart", "{}")
 	c.want(409, "POST", "/restart", "{}")
@@ -328,12 +340,12 @@ func TestImportCannotAddPrograms(t *testing.T) {
 	s, dial := start(t)
 	c := dial()
 	c.want(204, "POST", "/login", `{"user":"admin","password":"startpass1"}`)
-	exported := c.want(200, "GET", "/backup/export", "")
+	exported := c.want(200, "POST", "/backup/export", `{"currentPassword":"startpass1"}`)
 	clean := exported["icecastXml"].(string)
 	withEvent := strings.Replace(clean, "<paths>", `<mount><mount-name>/a</mount-name><on-connect>/bin/x</on-connect></mount><paths>`, 1)
 	send := func(status int, xml string) {
 		t.Helper()
-		exported["icecastXml"] = xml
+		exported["icecastXml"], exported["currentPassword"] = xml, "startpass1"
 		exported["panel"].(map[string]any)["channel"] = "test"
 		body, _ := json.Marshal(exported)
 		out := c.want(status, "POST", "/backup/import", string(body))
@@ -350,13 +362,32 @@ func TestImportCannotAddPrograms(t *testing.T) {
 	send(200, withEvent)
 	c.want(201, "POST", "/mounts", `{"path":"/b"}`) // makes a copy that has the event
 	id := c.want(200, "GET", "/backups", "")["items"].([]any)[0].(map[string]any)["id"].(string)
-	c.want(200, "POST", "/backups/restore", `{"id":"`+id+`"}`)
+	c.want(200, "POST", "/backups/restore", `{"currentPassword":"startpass1","id":"`+id+`"}`)
 	os.WriteFile(path, []byte(clean), 0o640)
-	out := c.want(422, "POST", "/backups/restore", `{"id":"`+id+`"}`)
+	out := c.want(422, "POST", "/backups/restore", `{"currentPassword":"startpass1","id":"`+id+`"}`)
 	if e, _ := out["error"].(map[string]any); e["code"] != "exec_event" {
 		t.Error(out)
 	}
 	if data, _ := os.ReadFile(path); string(data) != clean {
 		t.Error("a refused restore changed icecast.xml")
+	}
+}
+
+func TestRelayTestDropsLoginOnDowngrade(t *testing.T) {
+	check := relayClient().CheckRedirect
+	request := func(u string) *http.Request {
+		r, _ := http.NewRequest("GET", u, nil)
+		r.Header.Set("Authorization", "Basic x")
+		return r
+	}
+	first, second := request("https://a.example/1"), request("http://a.example/2")
+	for _, via := range [][]*http.Request{{first}, {first, second}} {
+		next := request("http://a.example/3")
+		if err := check(next, via); err != nil || next.Header.Get("Authorization") != "" {
+			t.Error("login sent without encryption", len(via), err)
+		}
+	}
+	if next := request("https://a.example/3"); check(next, []*http.Request{first}) != nil || next.Header.Get("Authorization") == "" {
+		t.Error("login lost")
 	}
 }

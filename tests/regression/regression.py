@@ -5,8 +5,9 @@ usage: regression.py <icecast binary> <template config> [port]
 
 1. CVE-2026-132177: stale inline_url in format_mp3.c (run with an ASan build to see the read).
 2. Config reload after /admin/listclients must not deadlock the server.
+3. Guessing the admin password is slowed down, except from this machine itself.
 """
-import base64, os, re, shutil, socket, subprocess, sys, tempfile, time, urllib.parse, urllib.request
+import base64, os, re, shutil, socket, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
 binary, template = sys.argv[1:3]
 port = int(sys.argv[3]) if len(sys.argv) > 3 else 18123
@@ -30,6 +31,37 @@ def block(meta=""):
     m = meta.encode()
     n = (len(m) + 15) // 16
     return b"\xff\xfb\x90\x64" * 256 + bytes([n]) + m.ljust(n * 16, b"\0")
+
+
+def login(ip, password):
+    h = {"Authorization": "Basic " + base64.b64encode(f"admin:{password}".encode()).decode()}
+    try:
+        return urllib.request.urlopen(urllib.request.Request(f"http://{ip}:{port}/admin/stats", headers=h), timeout=5).status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
+def check_brake(failed):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:  # sends nothing, only finds our own address
+        try:
+            s.connect(("192.0.2.1", 9))
+            ip = s.getsockname()[0]
+        except OSError:
+            return print("no network address, skipped the password brake")
+    for _ in range(9):
+        login(ip, "wrong")
+    if login(ip, "testpw") != 200:
+        failed.append("a few wrong passwords already block the right one")
+    for _ in range(15):
+        login(ip, "wrong")
+        login("127.0.0.1", "wrong")
+    if login(ip, "testpw") != 401:
+        failed.append("password guessing is not slowed down")
+    if login("127.0.0.1", "testpw") != 200:
+        failed.append("the panel is slowed down")
+    time.sleep(13)
+    if login(ip, "testpw") != 200:
+        failed.append("the password brake does not let go")
 
 
 def main():
@@ -81,6 +113,7 @@ def main():
         request("/admin/reloadconfig", "POST")
         time.sleep(1.5)
         request("/status.xsl")
+        check_brake(failed)
     except Exception as e:
         failed.append(f"server stopped answering: {e!r}")
     asan = "AddressSanitizer" in open(err.name).read()

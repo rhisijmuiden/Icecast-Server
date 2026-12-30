@@ -24,6 +24,7 @@
 #include <strings.h>
 
 #include "tls.h"
+#include "global.h"
 #include "util.h"
 #include "common/thread/thread.h"
 #include "common/timing/timing.h"
@@ -313,7 +314,10 @@ int        tls_connect(tls_t *tls, sock_t sock, const char *hostname, int timeou
         now = timing_get_time();
         if (now < deadline && error == SSL_ERROR_WANT_WRITE) {
             thread_sleep(10000);
-        } else if (now >= deadline || util_timed_wait_for_fd(sock, (int)(deadline - now)) == 0) {
+        } else if (now < deadline && global.running == ICECAST_RUNNING) {
+            /* short steps, so that a server that stops does not have to wait for the timeout */
+            util_timed_wait_for_fd(sock, deadline - now < 250 ? (int)(deadline - now) : 250);
+        } else {
             tls_connect_log_error(tls, hostname, "timeout");
             return -1;
         }

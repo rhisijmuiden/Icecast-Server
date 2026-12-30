@@ -102,6 +102,8 @@ func (s *Server) applyMail(in mailView, st *state.Settings) error {
 	password := m.Password
 	if in.Password != "" {
 		password = s.State.Seal(in.Password)
+	} else if password != "" && in.Username != "" && in.Auth != "none" && m.Host != "" && !strings.EqualFold(in.Host, m.Host) {
+		return errPasswordAgain
 	}
 	if in.Security == "none" && in.Auth != "none" && in.Username != "" && !mailer.IsLoopback(in.Host) {
 		return apiError{status: 422, Code: "invalid", Field: "security", Detail: "credentials_need_encryption"}
@@ -193,8 +195,11 @@ func (s *Server) getBackups(w http.ResponseWriter, _ *http.Request) error {
 }
 
 func (s *Server) restoreBackup(w http.ResponseWriter, r *http.Request) error {
-	var in struct{ ID string }
+	var in struct{ ID, CurrentPassword string }
 	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	if err := s.confirm(r, in.CurrentPassword); err != nil {
 		return err
 	}
 	conf, err := s.File.ReadBackup(in.ID)
@@ -243,7 +248,14 @@ type exportPanel struct {
 	DKIMKey string   `json:"dkimKey,omitempty"`
 }
 
-func (s *Server) exportBackup(w http.ResponseWriter, _ *http.Request) error {
+func (s *Server) exportBackup(w http.ResponseWriter, r *http.Request) error {
+	var in struct{ CurrentPassword string }
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	if err := s.confirm(r, in.CurrentPassword); err != nil {
+		return err
+	}
 	conf, err := s.File.Load()
 	if err != nil {
 		return err
@@ -266,8 +278,14 @@ func (s *Server) exportBackup(w http.ResponseWriter, _ *http.Request) error {
 }
 
 func (s *Server) importBackup(w http.ResponseWriter, r *http.Request) error {
-	var in exportFile
+	var in struct {
+		exportFile
+		CurrentPassword string
+	}
 	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	if err := s.confirm(r, in.CurrentPassword); err != nil {
 		return err
 	}
 	if in.Format != exportFormat || in.Version != 1 {

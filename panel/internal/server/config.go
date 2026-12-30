@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -131,6 +132,11 @@ type relayInput struct {
 	ClearPassword bool `json:"clearPassword"`
 }
 
+func sameServer(stored string, u *url.URL) bool {
+	old, err := parseRelayURL(stored)
+	return err == nil && strings.EqualFold(old.Host, u.Host) && old.Scheme == u.Scheme
+}
+
 func (s *Server) saveRelay(w http.ResponseWriter, r *http.Request, create bool) error {
 	var in relayInput
 	if err := readJSON(r, &in); err != nil {
@@ -155,11 +161,15 @@ func (s *Server) saveRelay(w http.ResponseWriter, r *http.Request, create bool) 
 	}
 	var saved iceconf.RelayConfig
 	_, err = s.edit(r, reason, func(c *iceconf.Config) error {
-		if _, _, exists := c.Relay(in.Mount); exists == create {
+		stored, pw, exists := c.Relay(in.Mount)
+		if exists == create {
 			if create {
 				return apiError{status: 409, Code: "exists", Field: "mount"}
 			}
 			return errNotFound
+		}
+		if pw != "" && in.Password == "" && !in.ClearPassword && !sameServer(stored.URL, u) {
+			return errPasswordAgain
 		}
 		c.PutRelay(iceconf.RelayConfig{Mount: in.Mount, URL: u.String(), OnDemand: in.OnDemand,
 			Username: in.Username, Metadata: in.Metadata == nil || *in.Metadata}, in.Password)
@@ -211,7 +221,7 @@ func (s *Server) testRelay(w http.ResponseWriter, r *http.Request) error {
 		}
 		// Only for the same host: else a stored password could be sent anywhere.
 		if stored, pw, found := conf.Relay(in.Mount); found {
-			if old, err := parseRelayURL(stored.URL); err == nil && strings.EqualFold(old.Host, u.Host) && old.Scheme == u.Scheme {
+			if sameServer(stored.URL, u) {
 				in.Password = pw
 			}
 		}

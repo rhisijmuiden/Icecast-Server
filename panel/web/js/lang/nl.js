@@ -70,6 +70,7 @@ export default {
   'err.internal': 'Er ging iets mis op de server. In het foutenlogboek staat meer.',
   'err.detail': 'De server meldt: {detail}',
 
+  'err.password_again': 'Dit is een andere server. Vul het wachtwoord opnieuw in.',
   'invalid.path': 'Begin met / en gebruik alleen letters, cijfers, punten, streepjes en underscores. /admin en /api zijn bezet.',
   'invalid.mount': 'Begin met / en gebruik alleen letters, cijfers, punten, streepjes en underscores. Bijvoorbeeld /live.mp3',
   'invalid.url': 'Vul een volledig adres in dat begint met http:// of https://',
