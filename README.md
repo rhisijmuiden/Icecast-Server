@@ -45,6 +45,12 @@ The panel makes its own certificate, so your browser warns you once. If you had 
 
 ![Listener page](docs/screenshots/listeners.png)
 
+**A player for your own website.** Choose the shape and colours in the panel, copy the code and paste it on your site. The player shows live titles and connects again when the stream drops out.
+
+![Website player](docs/screenshots/website.png)
+
+A website on https can only play streams that also have an https address, browsers block the rest. Put Icecast behind a reverse proxy with a certificate and enter that address in the panel.
+
 Also in the panel: mounts, mail alerts through your own SMTP server (TLS, modern sign-in methods, DKIM), backups of every change, logs, and updates with a choice between the production and the test version.
 
 ![Info and updates](docs/screenshots/info.png)

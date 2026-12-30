@@ -7,7 +7,7 @@ import { pill, btn, note, confirm, busy, toast, errorText, empty } from './ui.js
 import { player, playerBar } from './player.js';
 import { login } from './screens/login.js';
 
-const SCREENS = ['overview', 'stats', 'mounts', 'relays', 'passwords', 'mail', 'settings', 'logs', 'info'];
+const SCREENS = ['overview', 'stats', 'mounts', 'relays', 'website', 'passwords', 'mail', 'settings', 'logs', 'info'];
 const ALIAS = { mount: 'overview' };          // detail screens and the menu item they belong to
 const root = document.getElementById('app');
 

@@ -34,6 +34,7 @@ Het paneel maakt zelf een certificaat, dus je browser waarschuwt één keer. Had
 - **Relays** toevoegen, via http of https, en eerst testen.
 - **Mounts**, **mailmeldingen** via je eigen SMTP-server, **back-ups** van elke wijziging, **logboeken** en **updates** met keuze tussen productie en test.
 - **Een luisterpagina** met speler en live titels.
+- **Een speler voor je eigen website**: kies vorm en kleuren in het paneel, kopieer de code en plak die op je site. Een https-website speelt alleen streams die zelf ook een https-adres hebben.
 
 Wachtwoord vergeten? `sudo icecast-panel reset-password`
 
