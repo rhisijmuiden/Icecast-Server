@@ -175,6 +175,8 @@ struct auth_tag
 
 /* prototypes for auths that do not need own header file */
 int auth_get_anonymous_auth(auth_t *auth, config_options_t *options);
+void auth_static_initialize(void);
+void auth_static_shutdown(void);
 int auth_get_static_auth(auth_t *auth, config_options_t *options);
 int auth_get_url_auth(auth_t *authenticator, config_options_t *options);
 int auth_get_htpasswd_auth(auth_t *auth, config_options_t *options);

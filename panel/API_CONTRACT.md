@@ -7,7 +7,7 @@
 - Session: cookie `icp_session` (HttpOnly, SameSite=Strict, Secure on TLS). Login uses the Icecast admin user and password from `icecast.xml`.
 - Every non-GET request needs header `X-Panel: 1` (CSRF guard) or gets 403 `csrf`.
 - Errors: HTTP 4xx/5xx with `{"error":{"code":"<code>","field":"<optional field name>"}}`. The frontend translates `code`; the backend never sends prose. `error.errorDetail` may add a technical string (for connection tests), `error.retryAfter` the seconds to wait.
-- Codes: `unauthorized` 401, `rate_limited` 429 (+`retryAfter`), `csrf` 403, `invalid` 422 (+`field`), `exec_event` 422, `not_found` 404, `exists` 409, `icecast_down` 502, `connect_failed` 502, `smtp_failed` 502, `busy` 409, `not_audio` 415 (`/listen`), `internal` 500.
+- Codes: `unauthorized` 401, `rate_limited` 429 (+`retryAfter`), `csrf` 403, `invalid` 422 (+`field`), `exec_event` 422, `not_found` 404, `exists` 409, `icecast_down` 502, `connect_failed` 502, `smtp_failed` 502, `busy` 409, `password_again` 422 (field `password`: a stored mail or relay password is not kept when the server changes), `not_audio` 415 (`/listen`), `internal` 500.
 - Passwords are never returned. Fields named `hasPassword` say whether one is set. On write, an absent or empty password means "keep".
 - `restartRequired: true` in a write response: the change is saved but needs a server restart. All other writes are reloaded immediately. The panel remembers this until Icecast has a new start time; `GET /session` and `GET /overview` return the remembered `restartRequired`.
 
@@ -48,9 +48,9 @@
 - `POST /mail/test` `{to}` -> 204 | 502 `smtp_failed` with `errorDetail`. `POST /mail/dkim` `{domain, selector}` -> `{dnsRecord}` generates and saves a new key.
 
 ## Backup
-- `GET /backups` -> `{items:[{id, at, reason}]}`: automatic copies of `icecast.xml` made before each change (last 30). `reason`: `mount-add`, `mount-edit`, `mount-delete`, `relay-add`, `relay-edit`, `relay-delete`, `password-admin`, `password-source`, `password-relay`, `admin-user`, `settings`, `restore`, `import`. `POST /backups/restore` `{id}` -> `{restartRequired}`.
+- `GET /backups` -> `{items:[{id, at, reason}]}`: automatic copies of `icecast.xml` made before each change (last 30). `reason`: `mount-add`, `mount-edit`, `mount-delete`, `relay-add`, `relay-edit`, `relay-delete`, `password-admin`, `password-source`, `password-relay`, `admin-user`, `settings`, `restore`, `import`. `POST /backups/restore` `{id, currentPassword}` -> `{restartRequired}`.
 - Restore and import answer `exec_event` and change nothing when the file starts a program (`<event type="exec">`, `<on-connect>`, `<on-disconnect>`) that the current `icecast.xml` does not start with the same trigger and options. Such an event can only be added on the server itself.
-- `GET /backup/export` -> `.json` download (configuration and panel settings, contains passwords). `POST /backup/import` the same JSON -> `{restartRequired}`. The paths of this machine are kept. An `invalid` answer has field `format`, `icecastXml`, `panel.channel` or a mail field.
+- `POST /backup/export` `{currentPassword}` -> `.json` download (configuration and panel settings, contains passwords). `POST /backup/import` the same JSON plus `currentPassword` -> `{restartRequired}`. The paths of this machine are kept. An `invalid` answer has field `format`, `icecastXml`, `panel.channel` or a mail field.
 
 ## Logs
 - `GET /logs?name=error|access&lines=200` -> `{lines:[string]}` (max 1000).

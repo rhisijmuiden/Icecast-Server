@@ -91,6 +91,10 @@ func relayClient() *http.Client {
 			if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
 				return errBlocked
 			}
+			// Go copies the headers of the first request at every step.
+			if via[0].URL.Scheme == "https" && req.URL.Scheme == "http" {
+				req.Header.Del("Authorization")
+			}
 			return nil
 		},
 	}

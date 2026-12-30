@@ -1054,11 +1054,13 @@ auth_alter_t auth_str2alter(const char *str)
 void auth_initialise (void)
 {
     thread_mutex_create(&_auth_lock);
+    auth_static_initialize();
 }
 
 void auth_shutdown (void)
 {
     ICECAST_LOG_INFO("Auth shutdown");
+    auth_static_shutdown();
     thread_mutex_destroy(&_auth_lock);
 }
 
