@@ -7,7 +7,7 @@ const { join } = require('path');
 const args = process.argv.slice(2).filter(a => !a.startsWith('--'));
 const BASE = args[0] || 'http://127.0.0.1:8099', OUT = args[1] || '/tmp/panel-shots', QUICK = process.argv.includes('--quick');
 const USER = process.env.PANEL_USER || 'admin', PASS = process.env.PANEL_PASS || 'demo-password';
-const SCREENS = ['overview', 'mount/%2Fnoordlicht.mp3', 'stats', 'mounts', 'mounts/new', 'mounts/edit/%2Fnoordlicht.mp3', 'relays', 'passwords', 'mail', 'settings', 'logs', 'info'];
+const SCREENS = ['overview', 'mount/%2Fnoordlicht.mp3', 'stats', 'mounts', 'mounts/new', 'mounts/edit/%2Fnoordlicht.mp3', 'relays', 'website', 'passwords', 'mail', 'settings', 'logs', 'info'];
 const problems = [];
 mkdirSync(OUT, { recursive: true });
 
@@ -172,6 +172,19 @@ async function flows(browser) {
   await page.click('.card [type=submit]'); await page.waitForTimeout(400);
   expect(await page.locator('.item').count() === 3, 'relay added');
 
+  /* Player for a website: preview plays, code is right and safe */
+  await go(page, 'website/%2Fnachtvorst.opus');
+  expect(await page.inputValue('[name=color]') === '#0b7285', 'the standard colour is shown');
+  await page.click('.ep-play'); await page.waitForSelector('.ep-on');
+  await page.check('[value=card]', { force: true }); await page.check('[value=dark]', { force: true }); await page.fill('[name=color]', '#e8b400');
+  await page.fill('[name=base]', 'ftp://x'); await page.press('[name=base]', 'Tab');
+  expect(await page.isVisible('.err:not(:empty)'), 'wrong server address is refused');
+  await page.fill('[name=base]', 'https://radio.example/ice'); await page.press('[name=base]', 'Tab');
+  expect(!await page.isVisible('.stage .note'), 'no warning for https');
+  await page.waitForTimeout(200); await shot(page, 'website-card'); await audit(page, 'website card');
+  await page.click('.sec .btn');
+  expect((await page.evaluate(() => navigator.clipboard.readText())) === '<iframe src="https://radio.example/ice/player.html?mount=%2Fnachtvorst.opus&amp;name=Nachtvorst&amp;layout=card&amp;theme=dark&amp;color=e8b400" title="Nachtvorst" width="100%" height="260" style="border:0;border-radius:12px;max-width:360px" loading="lazy"></iframe>', 'code for the website: ' + await page.inputValue('.code'));
+
   /* Restart bar */
   await go(page, 'settings');
   await page.fill('[name=port]', '8010'); await page.click('.page-form [type=submit]'); await page.click('dialog .btn');
@@ -243,6 +256,9 @@ async function flows(browser) {
   await scenario('xss');
   page = await open(browser);
   for (const s of [...SCREENS, 'logs/access']) { await go(page, s); await page.waitForTimeout(150); await audit(page, 'xss ' + s); if (/overview|mount\//.test(s)) await shot(page, 'xss-' + s); }
+  await go(page, 'website');
+  const inert = await page.evaluate(() => { const d = document.implementation.createHTMLDocument(''); const el = d.createElement('div'); el['inner' + 'HTML'] = document.querySelector('.code').value; return el.querySelectorAll('*').length === 1 && el.firstChild.title.includes('<script>'); });
+  expect(inert, 'a hostile stream name cannot break out of the website code');
   await go(page, 'overview'); await page.locator('.mount .play').first().click(); await page.hover('.strata', { position: { x: 500, y: 200 } }); await audit(page, 'xss player');
   expect(await page.locator('.view script, .view img, .player img, a[href^="javascript"]').count() === 0, 'no foreign elements');
   await page.context().close();

@@ -15,6 +15,7 @@ The style of this Icecast edition. `tokens.css` is the single source for colours
 Rules:
 
 - Flare always means live. Never use it for buttons, warnings or decoration.
+- `data-theme` works on any element, so a part of a page can have its own theme (the website player).
 - Charts use `--s1` to `--s4` in that order, per mount. The set is checked for colour blindness in both themes. A fifth mount and beyond are grouped as "Other" in `--muted`.
 - Good, warning and error always come with text or an icon.
 - One typeface: Schibsted Grotesk (SIL Open Font License, `fonts/OFL.txt`). Heavy for figures and headings, regular for text. No proportional tricks: do not switch on tabular figures for running text, they widen the full stops.

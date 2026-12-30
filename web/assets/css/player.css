@@ -1,0 +1,34 @@
+/* Player for other websites, also shown as a preview in the panel (panel/web/website-player.css, kept equal by a test).
+   Colours come from tokens.css; --ep-color is the colour the owner of the website chose. */
+.ep{box-sizing:border-box;position:relative;isolation:isolate;overflow:hidden;display:grid;align-items:center;background:var(--panel);color:var(--ink);font:16px/1.4 var(--font);container-type:inline-size;text-align:left}
+.ep *{box-sizing:border-box;min-width:0}
+.ep-bar{grid-template-columns:56px minmax(0,1fr) auto;gap:16px;height:88px;padding:0 20px 0 16px}
+.ep-play{width:56px;height:56px;border:0;border-radius:50%;padding:0;display:grid;place-items:center;cursor:pointer;background:var(--ep-color,var(--melt));color:var(--ep-sign,var(--on-melt))}
+.ep-play:hover{box-shadow:0 0 0 4px color-mix(in srgb,var(--ep-color,var(--melt)) 28%,transparent)}
+.ep-play:focus-visible,.ep-vol:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.ep-sign{width:22px;height:22px;fill:currentColor}
+.ep-what{display:grid;gap:2px}
+.ep-name,.ep-line{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ep-name{font-size:18px;font-weight:700;letter-spacing:-.02em;line-height:1.25}
+.ep-line{color:var(--muted);font-size:15px}
+/* Orange means live, and only that. */
+.ep-on .ep-line::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--flare);margin-right:8px}
+.ep .ep-vol{appearance:none;width:96px;height:24px;margin:0;background:none;cursor:pointer}
+.ep .ep-vol::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:var(--muted)}
+.ep .ep-vol::-moz-range-track{height:4px;border-radius:2px;background:var(--muted)}
+.ep .ep-vol::-webkit-slider-thumb{appearance:none;width:16px;height:16px;margin-top:-6px;border-radius:50%;background:var(--ink)}
+.ep .ep-vol::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:50%;background:var(--ink)}
+@container (max-width:400px){.ep-bar .ep-vol{display:none}}
+
+.ep-card{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto 1fr;gap:18px 16px;height:260px;padding:22px}
+.ep-card .ep-what{grid-column:1/-1;grid-row:1}
+.ep-card .ep-name{font-size:28px;font-weight:800;letter-spacing:-.035em;line-height:1.15}
+.ep-card .ep-line{font-size:16px}
+.ep-card .ep-play{grid-row:2;width:64px;height:64px}
+.ep-card .ep-vol{grid-row:2;grid-column:2;width:120px}
+.ep-ice{position:absolute;left:0;bottom:0;width:100%;height:104px;z-index:-1}
+.ep-ice path{fill:var(--ep-color,var(--melt));stroke:var(--panel);stroke-width:4}
+.ep-ice path:nth-child(2){fill:color-mix(in srgb,var(--ep-color,var(--melt)) 45%,var(--panel))}
+.ep-ice path:nth-child(3){fill:var(--bg)}
+.ep-by{position:absolute;right:16px;bottom:9px;display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted)}
+.ep-by img{height:14px;width:auto;display:block}

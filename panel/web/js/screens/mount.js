@@ -78,7 +78,7 @@ export default async function mount(root, { app, args, every, signal, title }) {
       h('div', { class: 'nowbox' }, play, h('div', null, live, now, kind)),
       h('dl', { class: 'kv' }, facts.map(([k, el]) => h('div', null, h('dd', null, el), h('dt', null, t('mount.fact_' + k)))))), chart),
     section(t('mount.address'), m.configured ? plink(t('mount.settings'), `#/mounts/edit/${q(path)}`) : plink(t('mounts.adopt'), `#/mounts/new/${q(path)}`),
-      copyRow(t('mount.url'), m.listenUrl), h('p', { class: 'help' }, t('mount.url_help'))),
+      copyRow(t('mount.url'), m.listenUrl), h('p', { class: 'help' }, t('mount.url_help')), plink(t('mount.website'), `#/website/${q(path)}`)),
     section(t('mount.listeners'), stop, list));
   drawMount();
   every(5000, refresh);
