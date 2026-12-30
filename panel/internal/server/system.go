@@ -207,11 +207,20 @@ func (s *Server) restoreBackup(w http.ResponseWriter, r *http.Request) error {
 // errNoAdmin: with such a configuration nobody could log in any more.
 var errNoAdmin = apiError{status: 422, Code: "invalid", Field: "icecastXml", Detail: "no_admin_password"}
 
+// errExecEvent: whoever is logged in to the panel must not be able to start
+// programs on the server. Such an event has to be added on the server itself.
+var errExecEvent = apiError{status: 422, Code: "exec_event"}
+
 func (s *Server) replaceConfig(w http.ResponseWriter, r *http.Request, reason string, conf *iceconf.Config) error {
 	if conf.Password(iceconf.Admin) == "" {
 		return errNoAdmin
 	}
-	restart, err := s.change(r, reason, func(*iceconf.Config) (*iceconf.Config, error) { return conf, nil })
+	restart, err := s.change(r, reason, func(current *iceconf.Config) (*iceconf.Config, error) {
+		if conf.AddsExec(current) {
+			return nil, errExecEvent
+		}
+		return conf, nil
+	})
 	if err != nil {
 		return err
 	}
@@ -275,9 +284,10 @@ func (s *Server) importBackup(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if conf.AddsExec(current) { // replaceConfig checks too, but then the mail settings are already changed
+		return errExecEvent
+	}
 	conf.AdoptPaths(current) // the file may come from another machine
-	// TODO(DevPiet): an imported file can contain <event type="exec"> bindings, which run
-	// programs as the icecast user. Decide whether import should drop those.
 	if in.Panel.Channel != update.Production && in.Panel.Channel != update.Testing {
 		return invalid("panel.channel")
 	}

@@ -1,9 +1,11 @@
 package store
 
 import (
+	"maps"
 	"path/filepath"
 	"testing"
 	"time"
+	_ "time/tzdata"
 )
 
 func open(t *testing.T) *Store {
@@ -94,5 +96,48 @@ func TestOffAirIsZeroNotNull(t *testing.T) {
 	}
 	if empty, err := open(t).Query("7d", now); err != nil || empty.Total[0] != nil || empty.Series == nil {
 		t.Error("empty database", err)
+	}
+}
+
+func TestYearHasLocalDays(t *testing.T) {
+	s := open(t)
+	loc, err := time.LoadLocation("Europe/Amsterdam")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(month time.Month, day, hour, minute int) time.Time {
+		return time.Date(2026, month, day, hour, minute, 0, 0, loc)
+	}
+	// One listener more in the last and in the first hour of a day.
+	for i, when := range []time.Time{at(3, 28, 23, 10), at(3, 29, 0, 10), at(3, 29, 23, 10), at(3, 30, 0, 10), // 23 hours
+		at(10, 25, 0, 10), at(10, 25, 23, 10), at(10, 26, 0, 10)} { // 25 hours
+		if err := s.Add(when, []Sample{{Path: "/a", Listeners: i + 1}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.DB.Exec(`INSERT INTO hours SELECT ts-ts%3600, mount, sum, 1, max, bytes FROM minutes`); err != nil {
+		t.Fatal(err)
+	}
+	st, err := s.Query("365d", at(12, 30, 0, 5))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Total) != 365 || time.Unix(st.To, 0) != at(12, 31, 0, 0).Local() {
+		t.Errorf("%d days until %v", len(st.Total), time.Unix(st.To, 0).In(loc))
+	}
+	from := time.Unix(st.From, 0).In(loc)
+	got := map[string]int{}
+	for i, v := range st.Total {
+		if v != nil {
+			got[from.AddDate(0, 0, i).Format("01-02")] = *v
+		}
+	}
+	// The rounded averages of 1 | 2,3 | 4 and 5,6 | 7.
+	want := map[string]int{"03-28": 1, "03-29": 3, "03-30": 4, "10-25": 6, "10-26": 7}
+	if !maps.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	if st.Summary.Peak != 7 || *st.Summary.PeakAt != at(10, 26, 0, 0).Unix() {
+		t.Errorf("%+v", st.Summary)
 	}
 }

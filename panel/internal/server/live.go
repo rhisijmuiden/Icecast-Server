@@ -219,7 +219,7 @@ func (s *Server) statsCSV(w http.ResponseWriter, r *http.Request) error {
 		return strconv.Itoa(*v)
 	}
 	for i := range st.Total {
-		at := time.Unix(st.From+int64(i)*st.Step, 0)
+		at := st.Start(i)
 		row := []string{at.Format(time.RFC3339), cell(st.Total[i]), cell(st.Bandwidth[i])}
 		for _, x := range st.Series {
 			row = append(row, cell(x.Values[i]))

@@ -175,14 +175,23 @@ func htmlBody(subject, body string) string {
 	return sb.String() + "</body></html>"
 }
 
-// Notify queues an alert when mail and this event are switched on.
-func (m *Mailer) Notify(ev Event) {
+// Compose writes the alert; wanted is false when mail or this event is switched off.
+func (m *Mailer) Compose(ev Event) (msg store.Mail, wanted bool) {
 	s := m.State.Get()
 	if !s.Mail.Enabled || len(s.Mail.Recipients) == 0 || !ev.enabled(s.Mail.Events) {
+		return msg, false
+	}
+	msg.Subject, msg.Body = ev.text(s.Language, m.Host())
+	return msg, true
+}
+
+// Notify queues an alert when mail and this event are switched on.
+func (m *Mailer) Notify(ev Event) {
+	msg, wanted := m.Compose(ev)
+	if !wanted {
 		return
 	}
-	subject, body := ev.text(s.Language, m.Host())
-	if err := m.Queue.QueueMail(time.Now(), subject, body); err != nil {
+	if err := m.Queue.QueueMail(time.Now(), msg.Subject, msg.Body); err != nil {
 		slog.Error("cannot queue mail", "event", ev.Kind, "err", err)
 	}
 }

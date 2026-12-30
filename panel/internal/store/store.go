@@ -43,6 +43,10 @@ CREATE TABLE IF NOT EXISTS audience(
 CREATE TABLE IF NOT EXISTS mailqueue(
   id INTEGER PRIMARY KEY, created INTEGER NOT NULL, next INTEGER NOT NULL,
   attempts INTEGER NOT NULL DEFAULT 0, subject TEXT NOT NULL, body TEXT NOT NULL);
+
+-- What the alerts watch: '' is the server itself. down is the start of an outage
+-- that was already mailed, or 0.
+CREATE TABLE IF NOT EXISTS watch(mount TEXT PRIMARY KEY, down INTEGER NOT NULL) WITHOUT ROWID;
 `
 
 type Store struct{ DB *sql.DB }
@@ -212,9 +216,54 @@ type Mail struct {
 	Body     string
 }
 
+const queueMail = `INSERT INTO mailqueue(created,next,subject,body) VALUES(?,?,?,?)`
+
 func (s *Store) QueueMail(now time.Time, subject, body string) error {
-	_, err := s.DB.Exec(`INSERT INTO mailqueue(created,next,subject,body) VALUES(?,?,?,?)`, now.Unix(), now.Unix(), subject, body)
+	_, err := s.DB.Exec(queueMail, now.Unix(), now.Unix(), subject, body)
 	return err
+}
+
+// Watched returns what SaveWatched stored.
+func (s *Store) Watched() (map[string]int64, error) {
+	rows, err := s.DB.Query(`SELECT mount, down FROM watch`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int64{}
+	for rows.Next() {
+		var mount string
+		var down int64
+		if err := rows.Scan(&mount, &down); err != nil {
+			return nil, err
+		}
+		out[mount] = down
+	}
+	return out, rows.Err()
+}
+
+// SaveWatched stores the state of the alerts together with the mails that follow
+// from it, so a restart in between can neither lose nor repeat one.
+func (s *Store) SaveWatched(now time.Time, watched map[string]int64, mails []Mail) error {
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM watch`); err != nil {
+		return err
+	}
+	for mount, down := range watched {
+		if _, err := tx.Exec(`INSERT INTO watch(mount,down) VALUES(?,?)`, mount, down); err != nil {
+			return err
+		}
+	}
+	for _, m := range mails {
+		if _, err := tx.Exec(queueMail, now.Unix(), now.Unix(), m.Subject, m.Body); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (s *Store) DueMail(now time.Time) ([]Mail, error) {

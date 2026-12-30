@@ -169,8 +169,29 @@ async function show(focus = true) {
 // A dialog belongs to the screen that opened it.
 addEventListener('hashchange', () => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); show(); });
 
+/* ---------- update of the panel itself ---------- */
+// The panel forgets its sessions when it restarts, so an update ends at the login
+// screen. This note survives the reload: which version we came from, and when.
+const UPDATE_MAX = 20 * 60000;
+export const updating = {
+  start(from) { tab.set('updating', { from, at: Date.now() }); },
+  get from() { const u = tab.get('updating'); return u && Date.now() - u.at < UPDATE_MAX ? u.from : null; },
+  stop() { tab.set('updating', null); },
+};
+/** After signing in again: say what became of the update. The info screen shows a failure, or waits on. */
+app.settleUpdate = () => {
+  const { from } = updating;
+  if (!from || !app.session) return;
+  if (app.session.version === from) { app.go('info'); return; }
+  updating.stop();
+  toast(t('update.done', { version: app.session.version }));
+};
+
 /* ---------- start ---------- */
-hooks.unauthorized = () => { if (app.session) { app.session = null; player.stop(); document.querySelectorAll('dialog[open]').forEach(d => d.close()); app.expired = true; draw(); } };
+hooks.unauthorized = () => {
+  if (app.session && updating.from) { app.session = null; location.reload(); return; }   // the new version brings its own interface
+  if (app.session) { app.session = null; player.stop(); document.querySelectorAll('dialog[open]').forEach(d => d.close()); app.expired = true; draw(); }
+};
 hooks.reachable = ok => { if (lost === ok) { lost = !ok; drawBars(); } };
 app.start = async () => {
   try { app.session = await get('/session'); } catch (e) {
@@ -178,8 +199,7 @@ app.start = async () => {
     app.session = null;
   }
   draw();
-  const flash = tab.get('flash');
-  if (flash && app.session) { tab.set('flash', null); toast(t(flash.key, flash.vars)); }
+  app.settleUpdate();
   if (app.session) get('/overview').then(app.seen).catch(() => {});
 };
 app.start();

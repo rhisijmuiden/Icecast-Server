@@ -6,6 +6,12 @@ import { swatch } from './ui.js';
 const DAY = 86400;
 const FOOT = 28;
 
+/**
+ * Moment that names point i. A bucket of a day is named by its middle: buckets are
+ * calendar days of the server, so their start shifts an hour with daylight saving time.
+ */
+export const momentOf = (st, i) => st.from + (i + (st.step >= DAY ? 0.5 : 0)) * st.step;
+
 /** Round axis top and its step. */
 function scale(max, lines) {
   const raw = Math.max(max, 1) / lines, pow = 10 ** Math.floor(Math.log10(raw));
@@ -90,7 +96,7 @@ export function strata({ height = 290, axis = false, format = num, label, signal
     // A new server: say why the left side is empty.
     const first = data.total.findIndex(v => v !== null && v !== undefined);
     if (first > 0 && x(first) - left > 250) {
-      out.push(s('text', { x: x(first) - 14, y: bottom - 12, 'text-anchor': 'end' }, t('chart.since', { date: date(data.from + first * data.step) })));
+      out.push(s('text', { x: x(first) - 14, y: bottom - 12, 'text-anchor': 'end' }, t('chart.since', { date: date(momentOf(data, first)) })));
     }
     cross = s('line', { y1: 0, y2: bottom, stroke: 'var(--ink)', visibility: 'hidden' });
     out.push(cross);
@@ -107,7 +113,7 @@ export function strata({ height = 290, axis = false, format = num, label, signal
     const rows = none ? [h('div', null, t('chart.nodata'))] : [...data.series].reverse().map(r =>
       h('div', null, h('span', null, swatch(r.color), h('span', { class: 'trunc' }, r.name)), h('b', null, format(r.values[i] ?? 0))));
     if (!none && showTotal && data.series.length > 1) rows.push(h('div', { class: 'sum' }, h('span', null, t('chart.total')), h('b', null, format(total))));
-    clear(tip, h('div', { class: 'when' }, date(data.from + i * data.step, data.step >= DAY ? { dateStyle: 'medium' } : { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })), rows);
+    clear(tip, h('div', { class: 'when' }, date(momentOf(data, i), data.step >= DAY ? { dateStyle: 'medium' } : { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })), rows);
     tip.hidden = false;
     const w = tip.offsetWidth;
     tip.style.left = Math.max(8, x + 14 + w > geo.W - 8 ? x - w - 14 : x + 14) + 'px';

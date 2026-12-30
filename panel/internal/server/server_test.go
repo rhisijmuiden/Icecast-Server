@@ -323,3 +323,40 @@ func TestTLSAndRedirect(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestImportCannotAddPrograms(t *testing.T) {
+	s, dial := start(t)
+	c := dial()
+	c.want(204, "POST", "/login", `{"user":"admin","password":"startpass1"}`)
+	exported := c.want(200, "GET", "/backup/export", "")
+	clean := exported["icecastXml"].(string)
+	withEvent := strings.Replace(clean, "<paths>", `<mount><mount-name>/a</mount-name><on-connect>/bin/x</on-connect></mount><paths>`, 1)
+	send := func(status int, xml string) {
+		t.Helper()
+		exported["icecastXml"] = xml
+		exported["panel"].(map[string]any)["channel"] = "test"
+		body, _ := json.Marshal(exported)
+		out := c.want(status, "POST", "/backup/import", string(body))
+		if e, _ := out["error"].(map[string]any); status == 422 && e["code"] != "exec_event" {
+			t.Error(out)
+		}
+	}
+	send(422, withEvent)
+	if s.State.Get().Channel != "production" {
+		t.Error("a refused import changed the settings")
+	}
+	path := filepath.Join(s.StateDir, "icecast.xml")
+	os.WriteFile(path, []byte(withEvent), 0o640) // the administrator adds it on the server
+	send(200, withEvent)
+	c.want(201, "POST", "/mounts", `{"path":"/b"}`) // makes a copy that has the event
+	id := c.want(200, "GET", "/backups", "")["items"].([]any)[0].(map[string]any)["id"].(string)
+	c.want(200, "POST", "/backups/restore", `{"id":"`+id+`"}`)
+	os.WriteFile(path, []byte(clean), 0o640)
+	out := c.want(422, "POST", "/backups/restore", `{"id":"`+id+`"}`)
+	if e, _ := out["error"].(map[string]any); e["code"] != "exec_event" {
+		t.Error(out)
+	}
+	if data, _ := os.ReadFile(path); string(data) != clean {
+		t.Error("a refused restore changed icecast.xml")
+	}
+}

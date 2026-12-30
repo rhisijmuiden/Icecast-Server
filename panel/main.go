@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"syscall"
 	"time"
 
@@ -111,7 +112,7 @@ func serve(args []string) error {
 	}
 	ice := icecast.New(file)
 	mail := &mailer.Mailer{State: st, Queue: db, Host: host}
-	coll := &collector.Collector{Icecast: ice, File: file, Store: db, State: st, Notify: mail.Notify, Interval: 30 * time.Second}
+	coll := &collector.Collector{Icecast: ice, File: file, Store: db, State: st, Mailer: mail, Interval: 30 * time.Second}
 	updates := &update.Checker{Current: version, StateDir: *stateDir, HelperDir: *helperDir,
 		GitHub: update.NewGitHub(os.Getenv(updateBaseEnv)), Platform: update.CurrentPlatform(),
 		Channel: func() string { return st.Get().Channel }}
@@ -130,8 +131,13 @@ func serve(args []string) error {
 		web = os.DirFS(*webDir)
 	}
 	handler := srv.Handler(web, *webDir != "")
-	go coll.Run(ctx)
-	go mail.Run(ctx)
+	var jobs sync.WaitGroup
+	defer func() { // before the database closes: a mail that was just sent must leave the queue
+		stop()
+		jobs.Wait()
+	}()
+	jobs.Go(func() { coll.Run(ctx) })
+	jobs.Go(func() { mail.Run(ctx) })
 	go updates.Run(ctx)
 	slog.Info("panel started", "version", version, "listen", l.Addr().String(), "tls", *tlsMode != "off")
 	return server.Serve(ctx, l, handler, *tlsMode, *stateDir, conf.Hostname())

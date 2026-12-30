@@ -3,7 +3,7 @@ import { t, num, date, rate, bytes, country } from '../i18n.js';
 import { get, link } from '../api.js';
 import { local } from '../store.js';
 import { swatch, section, table, empty } from '../ui.js';
-import { strata, hourBars, shares } from '../charts.js';
+import { strata, hourBars, shares, momentOf } from '../charts.js';
 import { assign, colorOf } from '../colors.js';
 import { layers, measured } from './overview.js';
 
@@ -40,7 +40,7 @@ export default async function stats(root, { signal, every }) {
     const chart = strata({ height: 330, axis: true, label: t('stats.chart'), signal });
     const traffic = strata({ height: 150, axis: true, format: rate, label: t('stats.traffic_chart'), signal, lines: 2, showTotal: false });
     const facts = [[num(sum.peak), sum.peakAt ? t('stats.peak_at', { date: date(sum.peakAt) }) : t('stats.peak')], [num(sum.average, sum.average < 100 ? 1 : 0), t('stats.average')], [num(sum.listenerHours), t('stats.hours')], [bytes(sum.trafficBytes), t('stats.traffic')]];
-    const from = i => date(st.from + i * st.step, st.step >= 86400 ? { dateStyle: 'medium' } : undefined);
+    const from = i => date(momentOf(st, i), st.step >= 86400 ? { dateStyle: 'medium' } : undefined);
     const dataTable = h('details', { class: 'data', open: !!open }, h('summary', null, t('stats.as_table')));
     const fill = () => {
       if (dataTable.children.length > 1) return;

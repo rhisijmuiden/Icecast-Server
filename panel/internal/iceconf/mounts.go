@@ -1,7 +1,9 @@
 package iceconf
 
 import (
+	"cmp"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 
@@ -38,14 +40,16 @@ func (c *Config) mountElements(path string) []*etree.Element {
 	return out
 }
 
+// Mounts lists the mounts with the values Icecast uses. Of several <mount>
+// blocks for the same path Icecast only uses the first (config_find_mount); it
+// fills settings that are missing there from a <mount type="default">.
 func (c *Config) Mounts() []Mount {
 	out := []Mount{}
 	seen := map[string]bool{}
 	for _, e := range c.mountElements("") {
-		// TODO(DevPiet): Icecast merges duplicate <mount> blocks; we only show the first one.
 		if p := text(e, "mount-name"); !seen[p] {
 			seen[p] = true
-			out = append(out, readMount(e))
+			out = append(out, readMount(e, c.mountDefaults(p)))
 		}
 	}
 	return out
@@ -53,28 +57,55 @@ func (c *Config) Mounts() []Mount {
 
 func (c *Config) Mount(path string) (Mount, bool) {
 	if l := c.mountElements(path); path != "" && len(l) > 0 {
-		return readMount(l[0]), true
+		return readMount(l[0], c.mountDefaults(path)), true
 	}
 	return Mount{}, false
 }
 
-func readMount(e *etree.Element) Mount {
-	override := strings.ToLower(text(e, "fallback-override"))
-	max := intOr(text(e, "max-listeners"), 0)
-	if max < 0 {
-		max = 0
+// mountDefaults returns the first <mount type="default"> for this path, or nil.
+// Its mount-name is a pattern; without one it holds for every mount.
+func (c *Config) mountDefaults(mount string) *etree.Element {
+	for _, e := range c.root.SelectElements("mount") {
+		if e.SelectAttrValue("type", "") != "default" {
+			continue
+		}
+		pattern := strings.ReplaceAll(text(e, "mount-name"), "[!", "[^") // fnmatch to path.Match
+		if ok, _ := path.Match(pattern, mount); ok || pattern == "" {
+			return e
+		}
+	}
+	return nil
+}
+
+// readMount follows merge_mounts of Icecast; def may be nil. A user name and
+// password are never inherited.
+func readMount(e, def *etree.Element) Mount {
+	either := func(tag string) string {
+		if v := text(e, tag); v != "" {
+			return v
+		}
+		return text(def, tag)
+	}
+	limit := func(e *etree.Element) int { return max(0, intOr(text(e, "max-listeners"), 0)) }
+	override := func(e *etree.Element) bool {
+		v := strings.ToLower(text(e, "fallback-override"))
+		return v == "all" || v == "own" || isTrue(v)
+	}
+	public := text(e, "public")
+	if public == "" || public == "-1" || strings.EqualFold(public, "client") {
+		public = text(def, "public")
 	}
 	return Mount{
 		Path:             text(e, "mount-name"),
-		Name:             text(e, "stream-name"),
-		Description:      text(e, "stream-description"),
-		Genre:            text(e, "genre"),
-		URL:              text(e, "stream-url"),
-		Hidden:           isTrue(text(e, "hidden")),
-		Public:           isTrue(text(e, "public")) && text(e, "public") != "-1",
-		MaxListeners:     max,
-		Fallback:         text(e, "fallback-mount"),
-		FallbackOverride: override == "all" || override == "own" || isTrue(override),
+		Name:             either("stream-name"),
+		Description:      either("stream-description"),
+		Genre:            either("genre"),
+		URL:              either("stream-url"),
+		Hidden:           isTrue(text(e, "hidden")) || isTrue(text(def, "hidden")),
+		Public:           isTrue(public) && public != "-1",
+		MaxListeners:     cmp.Or(limit(e), limit(def)),
+		Fallback:         either("fallback-mount"),
+		FallbackOverride: override(e) || override(def),
 		Username:         text(e, "username"),
 		HasPassword:      raw(e, "password") != "",
 	}
@@ -95,7 +126,7 @@ func (c *Config) PutMount(m Mount, password string) {
 		c.insertTop(e)
 		set(e, "mount-name", m.Path)
 	}
-	old := readMount(e)
+	old := readMount(e, c.mountDefaults(m.Path))
 	str := func(tag, was, now string) {
 		if was != now {
 			set(e, tag, now)

@@ -1,7 +1,7 @@
 import { h, clear } from '../dom.js';
 import { t, has, ago, uptime } from '../i18n.js';
 import { get, put, post } from '../api.js';
-import { session as tab } from '../store.js';
+import { updating } from '../app.js';
 import { btn, pill, confirm, section, note, toast, busy } from '../ui.js';
 
 const WAIT = 5 * 60000;
@@ -34,24 +34,27 @@ export default async function info(root, { signal }) {
     run: async () => { await post('/update/install'); wait(); },
   });
 
-  /** The panel goes away and comes back; poll until the version changed or the update failed. */
+  /**
+   * The panel goes away and comes back without our session: the 401 reloads the page
+   * (see app.js). Poll until then, or until the update failed before the restart.
+   */
   async function wait() {
+    const from = updating.from ?? i.version;
+    updating.start(from);
     waiting = true;
     draw();
     const until = Date.now() + WAIT;
     while (Date.now() < until && !signal.aborted) {
       await new Promise(r => setTimeout(r, 2000));
       const now = await get('/info', { quiet: true, signal }).catch(() => null);
-      if (now && now.version !== i.version) {
-        tab.set('flash', { key: 'update.done', vars: { version: now.version } });
-        location.reload();              // load the interface that belongs to the new version
-        return;
-      }
+      if (signal.aborted) return;
+      if (now && now.version !== from) { location.reload(); return; }   // load the interface that belongs to the new version
       const st = now && await get('/update', { quiet: true, signal }).catch(() => null);
-      if (st?.state === 'failed') { u = st; waiting = false; draw(); return; }
+      if (st?.state === 'failed' || st?.state === 'done') { u = st; waiting = false; updating.stop(); draw(); return; }
     }
     if (signal.aborted) return;
     waiting = false;
+    updating.stop();
     u = { ...u, state: 'failed', errorCode: 'timeout' };
     draw();
   }
@@ -75,5 +78,5 @@ export default async function info(root, { signal }) {
     section(t('update.title'), null, box),
     section(t('info.channel'), null, h('p', { class: 'help' }, t('channel.help')), channelBox),
     section(t('info.about'), null, h('p', { class: 'help' }, t('info.about_text')), i.repo ? h('p', null, h('a', { href: /^https?:/.test(i.repo) ? i.repo : `https://github.com/${i.repo}`, target: '_blank', rel: 'noopener noreferrer' }, t('info.source'))) : null));
-  if (u.state === 'running') wait();
+  if (u.state === 'running') wait(); else updating.stop();
 }

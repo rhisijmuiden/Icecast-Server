@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"io"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -45,6 +46,8 @@ func Parse(data []byte) (*Config, error) {
 	return &Config{doc: doc, root: root}, nil
 }
 
+var declaredEncoding = regexp.MustCompile(`encoding\s*=\s*["']([^"']*)`)
+
 func checkTokens(data []byte) error {
 	dec := xml.NewDecoder(bytes.NewReader(data))
 	depth, roots := 0, 0
@@ -56,7 +59,13 @@ func checkTokens(data []byte) error {
 		if err != nil {
 			return ErrInvalidXML
 		}
-		switch tok.(type) {
+		switch tok := tok.(type) {
+		case xml.ProcInst:
+			// Go overlooks a declaration such as encoding = "UTF-7" (with spaces),
+			// libxml2 obeys it and would read other tags than we do.
+			if m := declaredEncoding.FindSubmatch(tok.Inst); m != nil && !strings.EqualFold(string(m[1]), "utf-8") {
+				return ErrInvalidXML
+			}
 		case xml.Directive:
 			return ErrInvalidXML
 		case xml.StartElement:
@@ -104,8 +113,13 @@ func raw(e *etree.Element, tag string) string {
 	if c == nil {
 		return ""
 	}
+	return content(c)
+}
+
+// content returns the text directly inside e.
+func content(e *etree.Element) string {
 	var sb strings.Builder
-	for _, t := range c.Child {
+	for _, t := range e.Child {
 		if cd, ok := t.(*etree.CharData); ok {
 			sb.WriteString(cd.Data)
 		}

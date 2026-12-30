@@ -3,6 +3,7 @@ package iceconf
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -75,6 +76,7 @@ func TestRejectsDangerousXML(t *testing.T) {
 		"cut":       `<icecast><a>`,
 		"deep":      "<icecast>" + strings.Repeat("<a>", 100) + strings.Repeat("</a>", 100) + "</icecast>",
 		"empty":     "",
+		"utf-7":     `<?xml version="1.0" encoding = "UTF-7"?><icecast>+ADw-x/+AD4-</icecast>`,
 	} {
 		if _, err := Parse([]byte(s)); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -169,5 +171,76 @@ func TestUpdateWritesBackupAndKeepsThirty(t *testing.T) {
 	}
 	if _, err := f.ReadBackup("../icecast"); err != ErrNotFound {
 		t.Error("path traversal")
+	}
+}
+
+// Of several blocks for one mount Icecast uses the first; gaps are filled from
+// the first matching default mount.
+func TestEffectiveMounts(t *testing.T) {
+	c := parse(t, `<icecast>
+<mount type="default"><mount-name>/other/*</mount-name><genre>Wrong</genre></mount>
+<mount type="default"><mount-name>/*.mp3</mount-name><genre>Jazz</genre><max-listeners>50</max-listeners><hidden>1</hidden><public>1</public>
+  <fallback-mount>/f</fallback-mount><fallback-override>all</fallback-override><password>def</password></mount>
+<mount type="default"><genre>All</genre></mount>
+<mount><mount-name>/a.mp3</mount-name><stream-name>First</stream-name><public>client</public></mount>
+<mount><mount-name>/a.mp3</mount-name><stream-name>Second</stream-name><stream-url>http://ignored</stream-url><password>x</password></mount>
+<mount><mount-name>/b</mount-name><max-listeners>5</max-listeners></mount></icecast>`)
+	want := []Mount{{Path: "/a.mp3", Name: "First", Genre: "Jazz", MaxListeners: 50, Hidden: true, Public: true, Fallback: "/f", FallbackOverride: true},
+		{Path: "/b", Genre: "All", MaxListeners: 5}}
+	if got := c.Mounts(); !slices.Equal(got, want) {
+		t.Fatalf("got %+v", got)
+	}
+	// An edit changes the block that counts and copies nothing that is inherited.
+	m := want[0]
+	m.Name, m.MaxListeners = "New", 10
+	c.PutMount(m, "")
+	c, out := again(t, c)
+	if got, _ := c.Mount("/a.mp3"); got != m {
+		t.Errorf("got %+v", got)
+	}
+	if strings.Count(out, "Jazz") != 1 || strings.Count(out, "<max-listeners>10<") != 1 || !strings.Contains(out, "Second") {
+		t.Error(out)
+	}
+}
+
+func TestAddsExec(t *testing.T) {
+	const event = `<event type="exec" trigger="source-connect"><option name="executable" value="/bin/x"/></event>`
+	conf := func(s string) *Config { return parse(t, "<icecast>"+s+"</icecast>") }
+	mount := func(s string) string { return `<mount><mount-name>/a</mount-name>` + s + `</mount>` }
+	bind := func(s string) string { return "<event-bindings>" + s + "</event-bindings>" }
+	for name, s := range map[string]string{
+		"root":          bind(event),
+		"alias":         "<kartoffelsalat>" + event + "</kartoffelsalat>",
+		"mount":         mount(bind(event)),
+		"default mount": `<mount type="default">` + bind(event) + `</mount>`,
+		"on-connect":    mount(`<on-connect>/bin/x</on-connect>`),
+		"on-disconnect": mount(`<on-disconnect><![CDATA[/bin/x]]></on-disconnect>`),
+		"entity":        bind(strings.Replace(event, "exec", "&#101;xec", 1)),
+		"namespace":     `<y:event-bindings xmlns:y="u">` + strings.NewReplacer("event ", "y:event ", "/event", "/y:event", "type", "y:type").Replace(event) + `</y:event-bindings>`,
+		"two types":     bind(strings.Replace(event, "<event", `<event x:type="log"`, 1)),
+		"second":        bind(strings.Replace(event, "exec", "log", 1) + event),
+	} {
+		if !conf(s).AddsExec(conf("")) {
+			t.Errorf("%s: not noticed", name)
+		}
+		if conf(s).AddsExec(conf(s)) {
+			t.Errorf("%s: already there", name)
+		}
+	}
+	// The old and the new notation are the same event.
+	if conf(mount(`<on-connect>/bin/x</on-connect>`)).AddsExec(conf(bind(event))) {
+		t.Error("same event refused")
+	}
+	for _, other := range []string{strings.Replace(event, "/bin/x", "/bin/y", 1), strings.Replace(event, "source-connect", "source-disconnect", 1),
+		strings.Replace(event, "</event>", `<option type="argument" value="-c"/></event>`, 1)} {
+		if !conf(bind(other)).AddsExec(conf(bind(event))) {
+			t.Errorf("changed event accepted: %s", other)
+		}
+	}
+	// Icecast compares with strcmp: this is no exec event, and url and log start nothing.
+	for _, s := range []string{"EXEC", "url", "log"} {
+		if conf(bind(strings.Replace(event, "exec", s, 1))).AddsExec(conf("")) {
+			t.Errorf("%s refused", s)
+		}
 	}
 }

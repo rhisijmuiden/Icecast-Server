@@ -2,7 +2,7 @@ import { h, s } from '../dom.js';
 import { t } from '../i18n.js';
 import { post, get } from '../api.js';
 import { field, passwordField, form, note } from '../ui.js';
-import { toggles, poweredBy, brand } from '../app.js';
+import { toggles, poweredBy, brand, updating } from '../app.js';
 
 /** The ice layers of the house style, from meltwater down to the page colour. */
 function layers() {
@@ -39,8 +39,9 @@ export function login(app) {
       app.session = await get('/session');
       app.expired = false;
       app.redrawAll();
+      app.settleUpdate();
     },
-  }, app.expired && note('info', t('login.expired')), user, password,
+  }, updating.from ? note('info', t('login.updated')) : app.expired && note('info', t('login.expired')), user, password,
   h('button', { type: 'submit', class: 'btn' }, t('login.submit')),
   h('details', null, h('summary', null, t('login.forgot')), h('p', null, t('login.forgot_help'))));
   document.title = `${t('login.title')} | Icecast`;

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"log/slog"
+	"maps"
 	"sync"
 	"time"
 
@@ -28,7 +29,7 @@ type Collector struct {
 	File     *iceconf.File
 	Store    *store.Store
 	State    *state.Store
-	Notify   func(mailer.Event)
+	Mailer   *mailer.Mailer
 	Interval time.Duration
 
 	counters   map[string]counter
@@ -37,6 +38,8 @@ type Collector struct {
 	lastPeople time.Time
 	lastClean  time.Time
 	watch      watcher
+	saved      map[string]int64 // as in the database; nil: not read yet
+	unsent     []store.Mail     // for the next save
 	adminHash  [32]byte
 
 	mu   sync.Mutex
@@ -82,7 +85,7 @@ func (c *Collector) Poll(ctx context.Context, now time.Time) {
 	if err != nil {
 		slog.Warn("icecast not measured", "err", err)
 		c.setKbps(0)
-		c.report(c.watch.observe(now, nil, nil, delay))
+		c.observe(now, nil, nil, delay)
 		return
 	}
 	samples, live := c.samples(st, now)
@@ -108,14 +111,35 @@ func (c *Collector) Poll(ctx context.Context, now time.Time) {
 			onDemand[r.Mount] = true
 		}
 	}
-	c.report(c.watch.observe(now, live, onDemand, delay))
+	c.observe(now, live, onDemand, delay)
 }
 
-func (c *Collector) report(events []mailer.Event) {
-	for _, e := range events {
-		slog.Info("alert", "event", e.Kind, "detail", e.Detail)
-		c.Notify(e)
+// observe updates the alerts and stores every change at once with its mails.
+func (c *Collector) observe(now time.Time, live, ignore map[string]bool, delay time.Duration) {
+	if c.saved == nil {
+		saved, err := c.Store.Watched()
+		if err != nil {
+			slog.Error("cannot read the state of the alerts", "err", err)
+			return // next time better; observing now would forget it
+		}
+		c.saved = saved
+		c.watch.restore(saved)
 	}
+	for _, e := range c.watch.observe(now, live, ignore, delay) {
+		slog.Info("alert", "event", e.Kind, "detail", e.Detail)
+		if m, wanted := c.Mailer.Compose(e); wanted {
+			c.unsent = append(c.unsent, m)
+		}
+	}
+	state := c.watch.snapshot()
+	if maps.Equal(state, c.saved) && len(c.unsent) == 0 {
+		return
+	}
+	if err := c.Store.SaveWatched(now, state, c.unsent); err != nil {
+		slog.Error("cannot save the state of the alerts", "err", err)
+		return
+	}
+	c.saved, c.unsent = state, nil
 }
 
 func (c *Collector) setKbps(n int) {
@@ -197,5 +221,5 @@ func (c *Collector) checkAdminPassword(conf *iceconf.Config, now time.Time) {
 	}); err != nil {
 		slog.Error("cannot save settings", "err", err)
 	}
-	c.Notify(mailer.Event{Kind: mailer.PasswordChanged, Detail: iceconf.Admin, At: now})
+	c.Mailer.Notify(mailer.Event{Kind: mailer.PasswordChanged, Detail: iceconf.Admin, At: now})
 }

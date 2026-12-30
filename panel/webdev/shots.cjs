@@ -180,6 +180,11 @@ async function flows(browser) {
   await page.waitForSelector('.toast.good >> text=again', { timeout: 15000 });
   expect(!await page.isVisible('.bars .note'), 'restart bar goes away');
 
+  /* A backup that would start a program */
+  await page.setInputFiles('input[type=file]', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ format: 'icecast-panel-backup', icecastXml: '<event type="exec"/>' })) });
+  await page.click('dialog .btn'); await page.waitForSelector('dialog >> text=starts a program'); await shot(page, 'import-exec'); await audit(page, 'import exec');
+  await page.keyboard.press('Escape');
+
   /* Mail */
   await go(page, 'mail');
   await page.fill('[name=to]', 'fail@x.nl'); await page.click('text=Send test mail'); await page.waitForSelector('.card .note.bad');
@@ -215,10 +220,19 @@ async function flows(browser) {
   await page.context().close();
   await scenario('down'); page = await open(browser); await shot(page, 'down'); await page.context().close();
   await scenario('unsupported'); page = await open(browser); await go(page, 'info'); await shot(page, 'info-unsupported'); await page.context().close();
-  for (const [name, wait] of [['updatefail', '.updatebox .note.bad'], ['normal', '.toast.good']]) {
+  for (const [name, wait] of [['updatefail', '.updatebox .note.bad'], ['updatelost', '.updatebox .note.bad'], ['normal', '.toast.good']]) {
     await scenario(name); page = await open(browser); page.quiet = true; await go(page, 'info');
     await page.click('.updatebox .btn'); await page.click('dialog .btn'); await page.waitForTimeout(400); await shot(page, 'info-running-' + name);
-    await page.waitForSelector(wait, { timeout: 20000 }); await shot(page, 'info-after-' + name); await page.context().close();
+    if (name !== 'updatefail') {      // the panel restarted: the page reloads itself and asks to sign in again
+      await page.waitForSelector('.login .note >> text=restarted for the update', { timeout: 20000 });
+      expect(await page.evaluate(() => performance.getEntriesByType('navigation')[0].type) === 'reload', 'the update loads the new interface');
+      await shot(page, 'login-after-' + name); await audit(page, 'login after update');
+      await page.fill('[name=user]', USER); await page.fill('[name=password]', PASS); await page.click('.login [type=submit]');
+    }
+    await page.waitForSelector(wait, { timeout: 20000 }); await shot(page, 'info-after-' + name);
+    expect((await page.locator('.toast.good >> text=1.1.0').count() === 1) === (name === 'normal'), `${name}: success only with the new version`);
+    expect(await page.evaluate(() => sessionStorage.getItem('icp.updating')) === null, `${name}: update is settled`);
+    await page.context().close();
   }
 
   /* Hostile texts */

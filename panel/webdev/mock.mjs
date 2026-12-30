@@ -1,6 +1,6 @@
 // Mock of the whole panel API with demo data. Node only, no dependencies.
 //   node panel/webdev/mock.mjs [port]        then open http://127.0.0.1:8099  (admin / demo-password)
-// Scenarios, to see every state:  POST /__mock {"scenario":"new"|"setup"|"down"|"unsupported"|"updatefail"|"xss"|"empty"|"normal"}
+// Scenarios, to see every state:  POST /__mock {"scenario":"new"|"setup"|"down"|"unsupported"|"updatefail"|"updatelost"|"xss"|"empty"|"normal"}
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, dirname } from 'node:path';
@@ -112,7 +112,8 @@ const needCurrent = b => { if (b.currentPassword !== db.pass) throw new Fail(422
 const backup = reason => { db.backups.unshift({ id: 'b' + Date.now(), at: now(), reason }); db.backups.length = Math.min(30, db.backups.length); };
 const strip = ({ password, clearPassword, ...rest }, old) => ({ ...old, ...rest, hasPassword: !clearPassword && (!!password || !!old?.hasPassword) });
 const setup = () => Object.values(db.passwords).some(p => p.default);
-const updating = () => { if (db.update.state === 'running' && Date.now() > db.awayUntil) { if (db.scenario === 'updatefail') Object.assign(db.update, { state: 'failed', errorCode: 'verify_failed' }); else { db.info.version = db.update.current = db.update.latest; Object.assign(db.update, { state: 'done', available: false }); } } };
+// updatefail: refused before anything was installed, so the panel never restarts. updatelost: it restarts, but with the old version.
+const updating = () => { if (db.update.state === 'running' && Date.now() > db.awayUntil) { if (db.scenario !== 'updatefail') db.sessions.clear(); if (db.scenario === 'updatelost') Object.assign(db.update, { state: 'failed', errorCode: 'install_failed' }); else if (db.scenario === 'updatefail') Object.assign(db.update, { state: 'failed', errorCode: 'verify_failed' }); else { db.info.version = db.update.current = db.update.latest; Object.assign(db.update, { state: 'done', available: false }); } } };
 
 const ROUTES = {
   'POST /login': (b, q, req, res) => { if (b.user !== db.user || b.password !== db.pass) throw new Fail(401, 'unauthorized'); const id = Math.random().toString(36).slice(2); db.sessions.add(id); res.setHeader('Set-Cookie', `icp_session=${id}; HttpOnly; SameSite=Strict; Path=/`); },
@@ -144,10 +145,10 @@ const ROUTES = {
   'GET /backups': () => ({ items: db.backups }),
   'POST /backups/restore': () => { backup('restore'); db.restartNeeded = true; return { restartRequired: true }; },
   'GET /backup/export': (b, q, req, res) => { res.setHeader('Content-Disposition', 'attachment; filename="icecast-backup.json"'); return { format: 'icecast-panel-backup', settings: db.settings }; },
-  'POST /backup/import': b => { if (b.format !== 'icecast-panel-backup') throw new Fail(422, 'invalid'); db.restartNeeded = true; return { restartRequired: true }; },
+  'POST /backup/import': b => { if (/exec/.test(b.icecastXml)) throw new Fail(422, 'exec_event'); if (b.format !== 'icecast-panel-backup') throw new Fail(422, 'invalid'); db.restartNeeded = true; return { restartRequired: true }; },
   'GET /logs': (b, q) => ({ lines: ['new', 'empty'].includes(db.scenario) ? [] : logs(q.get('name')).slice(-Number(q.get('lines') || 200)) }),
-  'GET /info': () => { updating(); return { ...db.info, uptime: now() - db.serverStart, panelUptime: now() - db.info.panelStart }; },
-  'GET /update': () => { updating(); return db.update; },
+  'GET /info': () => ({ ...db.info, uptime: now() - db.serverStart, panelUptime: now() - db.info.panelStart }),
+  'GET /update': () => db.update,
   'POST /update/check': () => { db.update.checkedAt = now(); return db.update; },
   'PUT /update/channel': b => { db.info.channel = b.channel; Object.assign(db.update, { checkedAt: now(), latest: b.channel === 'test' ? '1.2.0-test.3' : '1.1.0', available: true, state: 'idle', errorCode: '' }); return db.update; },
   'POST /update/install': () => { db.update.state = 'running'; db.awayUntil = Date.now() + 5000; return [202]; },
@@ -167,7 +168,8 @@ http.createServer(async (req, res) => {
   if (path.startsWith('/api/')) {
     try {
       const route = path.slice(4);
-      if (db.update.state === 'running' && Date.now() < db.awayUntil && Date.now() > db.awayUntil - 3500) return req.socket.destroy();   // the panel is away
+      updating();
+      if (db.scenario !== 'updatefail' && db.update.state === 'running' && Date.now() < db.awayUntil && Date.now() > db.awayUntil - 3500) return req.socket.destroy();   // the panel is away
       if (req.method !== 'GET' && req.headers['x-panel'] !== '1') throw new Fail(403, 'csrf');
       if (route !== '/login' && !db.sessions.has(sid(req))) throw new Fail(401, 'unauthorized');
       if (route === '/listen') { res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': AUDIO.length }); return res.end(AUDIO); }
