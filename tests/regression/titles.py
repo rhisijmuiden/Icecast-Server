@@ -4,7 +4,7 @@
 usage: titles.py <icecast binary> <template config> [port]
 
 Oldest first with a start time, no repeats, ten titles at most, readable in every
-encoding, and no crash when titles change while others read them.
+encoding, and no crash when titles change or sources leave while others read them.
 """
 import base64, html, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
 
@@ -95,6 +95,36 @@ def checks():
         i += 50
         time.sleep(0.005)
     [r.join() for r in readers]
+    s.close()
+
+    # Sources that come and go, while visitors without a password read.
+    end = time.time() + 12
+    def visit(path):
+        while time.time() < end:
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5).read()
+            except OSError as e:
+                return failed.append(f"reading {path} while a source leaves failed: {e!r}")
+    def come_and_go(mount):
+        while time.time() < end:
+            try:
+                with source(mount, True) as c:
+                    for k in range(100):
+                        c.sendall(block(b"Song %d" % k))
+            except OSError:
+                pass  # the previous connection still holds the mount
+            time.sleep(0.05)
+    def update(mount):
+        while time.time() < end:
+            try:
+                request(f"/admin/metadata?mount={mount}&mode=updinfo&song=Sent", "POST")
+            except OSError:
+                pass
+    mounts = [f"/gone{n}.mp3" for n in range(3)]
+    threads = [threading.Thread(target=visit, args=(p,)) for p in ("/status.xsl", "/admin/publicstats.json") * 3]
+    threads += [threading.Thread(target=f, args=(m,)) for m in mounts for f in (come_and_go, update)]
+    [x.start() for x in threads]
+    [x.join() for x in threads]
     request("/status.xsl")
 
 

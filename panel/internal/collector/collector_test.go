@@ -95,7 +95,7 @@ func TestPlays(t *testing.T) {
 	if p := poll("Old Icecast", 0, 70, time.Minute); p != nil {
 		t.Errorf("%+v", p)
 	}
-	if p := poll(strings.Repeat("é", 5000), begin+500, 70, time.Minute); len([]rune(p.Title)) != maxTitle {
+	if p := poll(strings.Repeat("é", 5000), begin+500, 70, time.Minute); len(p.Title) != maxTitle {
 		t.Errorf("long title: %d", len(p.Title))
 	}
 	if p := poll("After a pause", begin+4000, 70, time.Hour); p == nil || p.Before != nil {

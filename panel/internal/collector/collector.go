@@ -188,7 +188,7 @@ func (c *Collector) samples(st *icecast.Stats, now time.Time) ([]store.Sample, m
 	return out, live
 }
 
-const maxTitle = 300 // characters
+const maxTitle = 300 // bytes
 
 // play describes the current title, or nil when there is none. same tells that
 // prev is an earlier measurement of the same connection.
@@ -197,8 +197,8 @@ func play(s icecast.Source, prev counter, same bool, now time.Time) *store.Play 
 	if title == "" || title == s.Name || s.TitleSince <= 0 || s.TitleSince > now.Unix()+60 {
 		return nil // many encoders send the name of the station between two titles
 	}
-	if r := []rune(title); len(r) > maxTitle {
-		title = string(r[:maxTitle])
+	if len(title) > maxTitle {
+		title = strings.ToValidUTF8(title[:maxTitle], "") // may cut through a character
 	}
 	p := &store.Play{Title: title, Start: s.TitleSince}
 	// Just after a source connects, the listeners return: not because of the title.

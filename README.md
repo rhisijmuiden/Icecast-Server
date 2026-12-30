@@ -93,7 +93,7 @@ ICECAST_PANEL_TRUST_PROXY=1
 
 - Fixed CVE-2026-132177, a use of freed memory in MP3 metadata.
 - Fixed a lock that was never released after listing listeners. The next configuration reload then froze the server.
-- Fixed two crashes: reading the public statistics while a title changes, and many simultaneous requests using one access list.
+- Fixed crashes that any visitor could cause by reading the public statistics while a title changed or a source left.
 - The title history has start times, skips repeats and reads titles in other encodings. `<max-history>` of a mount sets its length, 10 by default.
 
 The fixes have tests in `tests/regression`.

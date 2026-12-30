@@ -272,8 +272,8 @@ static inline void source_startup(client_t *client)
             fserve_add_client_callback(client, source_client_callback, source);
         }
     } else {
-        client_send_error_by_id(client, ICECAST_ERROR_CON_MOUNT_IN_USE);
         ICECAST_LOG_WARN("Mountpoint %#H in use", client->uri);
+        client_send_error_by_id(client, ICECAST_ERROR_CON_MOUNT_IN_USE);
     }
 }
 

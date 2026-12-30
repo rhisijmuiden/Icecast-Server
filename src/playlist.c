@@ -291,7 +291,9 @@ void         playlist_render_tags(playlist_t *playlist, xmlNodePtr node)
             continue;
         for (p = name; *p; p++)
             *p = tolower((unsigned char)*p);
-        xmlNewTextChild(node, NULL, XMLSTR(name), XMLSTR(value + 1));
+        /* sources choose these names; not all of them can be an element */
+        if (xmlValidateNCName(XMLSTR(name), 0) == 0)
+            xmlNewTextChild(node, NULL, XMLSTR(name), XMLSTR(value + 1));
         free(name);
     }
     thread_mutex_unlock(&playlist->lock);

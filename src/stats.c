@@ -926,7 +926,7 @@ static xmlNodePtr _dump_stats_to_doc (xmlNodePtr root, unsigned int flags, const
                 metadata = xmlNewTextChild(xmlnode, NULL, XMLSTR("metadata"), NULL);
                 playlist_render_tags(source_real->history, metadata);
 
-                if (source_real->running)
+                if (source_real->running && source_real->format)
                     xmlNewTextChild(xmlnode, NULL, XMLSTR("content-type"), XMLSTR(source_real->format->contenttype));
 
                 if (flags & STATS_XML_FLAG_SHOW_LISTENERS) {

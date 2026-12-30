@@ -549,7 +549,7 @@ xmlDocPtr admin_build_sourcelist(const char *mount, client_t *client, admin_form
             acl_release(acl);
             config_release_config();
 
-            if (source->running) {
+            if (source->running && source->format) {
                 const source_flags_t flags = source->flags;
                 xmlNodePtr maintenancenode;
 
@@ -1687,7 +1687,7 @@ static void command_updatemetadata(client_t *client,
     node = admin_build_rootnode(doc, "icestats");
     srcnode = xmlNewChild(node, NULL, XMLSTR("source"), NULL);
     xmlSetProp(srcnode, XMLSTR("mount"), XMLSTR(source->mount));
-    if (source->running) {
+    if (source->running && source->format) {
         xmlNewTextChild(srcnode, NULL, XMLSTR("content-type"), XMLSTR(source->format->contenttype));
     }
     xmlDocSetRootElement(doc, node);

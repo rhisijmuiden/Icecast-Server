@@ -11,7 +11,7 @@ const FEW = 10;
 
 /** The element stays the same while the screen around it is drawn again. */
 export function titles(signal) {
-  let sort = SORTS.includes(local.get('titles')) ? local.get('titles') : 'gain', mount = '', range, all = false, names = '';
+  let sort = SORTS.includes(local.get('titles')) ? local.get('titles') : 'gain', mount = '', range, all = false, names = '', loaded = 0;
   const list = h('div'), id = nextId();
   const mounts = h('select', { id, onchange: () => { mount = mounts.value; load(true); } });
   const byMount = h('div', { class: 'field' }, h('label', { for: id, class: 'sr' }, t('mount.one')), h('span', { class: 'in' }, mounts));
@@ -21,6 +21,7 @@ export function titles(signal) {
 
   async function load(user) {
     const asked = [range, sort, mount].join();
+    loaded = Date.now();
     if (user) list.setAttribute('aria-busy', 'true');
     try {
       const r = await get(`/titles?range=${range}&sort=${sort}&mount=${q(mount)}`, { signal });
@@ -52,7 +53,8 @@ export function titles(signal) {
     }
     const changed = range !== newRange;
     range = newRange;
-    load(user || changed);
+    // A year is a lot to add up and changes slowly.
+    if (changed || user || range !== '365d' || Date.now() - loaded > 600000) load(user || changed);
   }
   return { el, show };
 }

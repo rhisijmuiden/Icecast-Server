@@ -15,6 +15,7 @@ import (
 
 const (
 	keepMinutes = 35 * 24 * time.Hour
+	keepPlays   = 366 * 24 * time.Hour // the longest range
 	keepHours   = 3 * 365 * 24 * time.Hour
 	totalID     = 0 // pseudo mount: all mounts together
 )
@@ -166,7 +167,7 @@ func (s *Store) Cleanup(now time.Time) error {
 		{`DELETE FROM minutes WHERE ts<?`, keepMinutes},
 		{`DELETE FROM hours WHERE ts<?`, keepHours},
 		{`DELETE FROM audience WHERE ts<?`, keepHours},
-		{`DELETE FROM plays WHERE start<?`, keepHours},
+		{`DELETE FROM plays WHERE start<?`, keepPlays},
 	} {
 		if _, err := s.DB.Exec(q.sql, now.Add(-q.keep).Unix()); err != nil {
 			return err

@@ -190,7 +190,7 @@ func TestTitles(t *testing.T) {
 	if _, err := s.Titles("24h", "", "title; DROP TABLE plays", now); err == nil {
 		t.Error("unknown order accepted")
 	}
-	if err := s.Cleanup(now.Add(keepHours + time.Hour)); err != nil {
+	if err := s.Cleanup(now.Add(keepPlays + time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	check("", "gain")
