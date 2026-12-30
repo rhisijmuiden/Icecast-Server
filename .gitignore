@@ -64,3 +64,20 @@ config.h.in~
 
 # CI: OSC temp stuff
 /osc_tmp*
+
+# Debian package build
+/dist/
+/debian/changelog
+/debian/files
+/debian/*.substvars
+/debian/*.debhelper*
+/debian/debhelper-build-stamp
+/debian/.debhelper/
+/debian/icecast-server/
+/debian/igloo/
+/debian/igloo-src/
+/debian/icecast-panel
+/debian/autoreconf.*
+!/debian/vendor/*.tar.gz
+/build-aux/
+/src/version_git.h

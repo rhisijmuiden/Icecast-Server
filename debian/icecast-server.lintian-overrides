@@ -1,0 +1,2 @@
+# Go programs are linked statically by design.
+icecast-server: statically-linked-binary [usr/bin/icecast-panel]

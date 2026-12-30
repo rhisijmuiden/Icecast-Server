@@ -1,0 +1,24 @@
+/* House style "Glacier". Every colour, radius and font of the interface comes from here. */
+@font-face{font-family:"Schibsted Grotesk";src:url("../fonts/schibsted-grotesk-latin-wght-normal.woff2") format("woff2");font-weight:400 900;font-display:swap}
+:root{
+  --font:"Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --deep:#083D4A; --deep-2:#0D4F5F; --on-deep:#FFFFFF; --on-deep-muted:#A9CDD3;
+  --melt:#0B7285; --on-melt:#FFFFFF;
+  --flare:#FF5A36; --flare-text:#BF3413;
+  --bg:#FFFFFF; --panel:#E9F4F4; --panel-2:#D5E9EA; --line:#C4DCDE;
+  --ink:#06232B; --muted:#466069;
+  --good:#1C7F52; --warn:#8F5B00; --bad:#B62A2A;
+  --s1:#0E8FA3; --s2:#C77700; --s3:#7A5FD0; --s4:#C93F78;
+  --r-s:6px; --r-m:12px; --r-pill:999px;
+  color-scheme:light;
+}
+:root[data-theme=dark]{
+  --deep:#041B22; --deep-2:#0C3743; --on-deep-muted:#9BBEC5;
+  --melt:#7FD3DE; --on-melt:#06232B;
+  --flare-text:#FF8C70;
+  --bg:#062730; --panel:#0A323D; --panel-2:#11424F; --line:#1C5260;
+  --ink:#EAF6F6; --muted:#9DBBC1;
+  --good:#5FD39B; --warn:#F0B84A; --bad:#FF8A80;
+  --s1:#1FA0B4; --s2:#D08A1E; --s3:#8E78E0; --s4:#DB5A8E;
+  color-scheme:dark;
+}

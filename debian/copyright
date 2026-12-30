@@ -1,0 +1,25 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Icecast
+Source: https://github.com/rhisijmuiden/Icecast-Server
+
+Files: *
+Copyright: 2000-2025, The Icecast team and contributors, see AUTHORS
+License: GPL-2
+
+Files: debian/vendor/libigloo-0.9.5.tar.gz
+Copyright: The Icecast team
+License: LGPL-2
+
+Files: branding/fonts/* web/assets/fonts/* panel/web/assets/fonts/*
+Copyright: The Schibsted Grotesk Project Authors
+License: OFL-1.1
+
+License: GPL-2
+ On Debian systems the full text is in /usr/share/common-licenses/GPL-2.
+
+License: LGPL-2
+ On Debian systems the full text is in /usr/share/common-licenses/LGPL-2.
+
+License: OFL-1.1
+ The full text is in web/assets/fonts/OFL.txt, installed as
+ /usr/share/icecast/web/assets/fonts/OFL.txt.

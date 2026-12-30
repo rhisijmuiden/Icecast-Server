@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = purge ]; then
+	rm -rf /etc/icecast-server /var/lib/icecast-panel /var/lib/icecast-panel-helper \
+		/var/lib/icecast-server /var/log/icecast-server
+fi
+
+#DEBHELPER#
+
+exit 0

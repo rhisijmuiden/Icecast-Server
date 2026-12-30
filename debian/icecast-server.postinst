@@ -1,0 +1,64 @@
+#!/bin/sh
+set -e
+. /usr/share/debconf/confmodule
+
+CONF=/etc/icecast-server/icecast.xml
+
+if [ "$1" = configure ]; then
+	getent group icecast >/dev/null || addgroup --quiet --system icecast
+	getent passwd icecast >/dev/null || adduser --quiet --system --no-create-home \
+		--home /nonexistent --ingroup icecast icecast
+	getent passwd icecast-panel >/dev/null || adduser --quiet --system --no-create-home \
+		--home /nonexistent --ingroup icecast icecast-panel
+
+	# The panel writes the configuration, Icecast can only read it.
+	install -d -o icecast-panel -g icecast -m 0750 /etc/icecast-server
+	install -d -o icecast -g icecast -m 0750 /var/log/icecast-server
+
+	if [ ! -e "$CONF" ]; then
+		tmp=$(mktemp -d)
+		if [ -f /etc/icecast2/icecast.xml ]; then
+			icecast-panel init --config "$tmp/icecast.xml" \
+				--template /usr/share/icecast/icecast.xml.template \
+				--import /etc/icecast2/icecast.xml >"$tmp/out"
+			imported=1
+		else
+			db_get icecast-server/hostname || true
+			host=${RET:-localhost}
+			db_get icecast-server/admin-password || true
+			ICECAST_ADMIN_PASSWORD=$RET icecast-panel init --config "$tmp/icecast.xml" \
+				--template /usr/share/icecast/icecast.xml.template \
+				--hostname "$host" >"$tmp/out"
+		fi
+		install -o icecast-panel -g icecast -m 0640 "$tmp/icecast.xml" "$CONF"
+		password=$(sed -n 's/^admin-password: //p' "$tmp/out")
+		rm -rf "$tmp"
+	fi
+	# Never keep the password in the debconf database.
+	db_reset icecast-server/admin-password || true
+fi
+db_stop
+
+#DEBHELPER#
+
+if [ "$1" = configure ] && [ -z "$2" ]; then
+	ip=$(hostname -I 2>/dev/null | cut -d' ' -f1)
+	echo
+	echo "  Icecast is ready."
+	echo "  Admin panel:   https://${ip:-localhost}:8008"
+	echo "  Listener page: http://${ip:-localhost}:8000"
+	if [ -n "$imported" ]; then
+		echo "  Your icecast2 configuration was copied, including its passwords."
+	elif [ -n "$password" ]; then
+		echo "  User:          admin"
+		echo "  Password:      $password"
+		echo "  Write this password down, it is not shown again."
+	else
+		echo "  User:          admin, with the password you chose"
+	fi
+	echo "  New password:  sudo icecast-panel reset-password"
+	echo "  Your browser warns about the certificate once: the server made it itself."
+	echo
+fi
+
+exit 0

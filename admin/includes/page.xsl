@@ -16,7 +16,7 @@
                 <!-- Header/Menu -->
                 <xsl:call-template name="header" />
 
-                <main role="main">
+                <main role="main" class="page">
                     <xsl:call-template name="content" />
                 </main>
 

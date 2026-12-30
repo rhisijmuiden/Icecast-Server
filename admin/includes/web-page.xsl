@@ -3,14 +3,16 @@
     <!-- Import include files -->
 
     <xsl:template match="/node()">
-        <html>
+        <html lang="en">
             <head>
                 <meta charset="utf-8" />
                 <title><xsl:value-of select="$title"/> — Icecast Server</title>
 
                 <link rel="stylesheet" type="text/css" href="/assets/css/style.css" media="screen, print" />
+                <link rel="icon" type="image/svg+xml" href="/assets/img/favicon.svg" />
+                <script src="/assets/js/public.js"></script>
 
-                <meta name="theme-color" content="#001826" />
+                <meta name="theme-color" content="#083D4A" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
                 <meta name="description" content="Icecast is free server software for streaming multimedia." />
             </head>
@@ -26,20 +28,19 @@
                 </xsl:text>
                 <!-- Header and menu -->
                 <header>
-                    <nav id="main-nav" role="primary">
+                    <nav id="main-nav" aria-label="Main">
                         <a href="/" id="branding">
-                            <img src="/assets/img/icecast.png" alt="Logo" />
-                            <h1>Icecast Server</h1>
+                            <img src="/assets/img/mark.svg" alt="" />
+                            <h1>Icecast</h1>
                         </a>
                         <ul>
-                            <li><a href="/status.xsl">Status</a></li>
-                            <li><a href="/server_version.xsl">Version</a></li>
-                            <li class="right adminlink"><a href="/admin/">Administration</a></li>
+                            <li><a href="/status.xsl" data-t="Streams">Streams</a></li>
+                            <li><a href="/server_version.xsl" data-t="Server">Server</a></li>
+                            <li class="right"><button type="button" id="lang" hidden="hidden">Nederlands</button></li>
+                            <li class="right"><button type="button" id="theme" hidden="hidden">Dark</button></li>
                         </ul>
                     </nav>
                 </header>
-
-                <!--<h1 id="header">Icecast <xsl:value-of select="$title"/></h1>-->
 
                 <!-- Content -->
                 <main role="main">
@@ -48,7 +49,11 @@
 
                 <!-- Footer -->
                 <footer>
-                    <p>Support icecast development at <a href="http://icecast.org">icecast.org</a></p>
+                    <p><a href="https://icecast.org">Icecast</a></p>
+                    <a class="powered" href="https://rhis.nl">Powered by
+                        <img class="on-light" src="/assets/img/rhis-logo.svg" alt="RHIS" />
+                        <img class="on-dark" src="/assets/img/rhis-logo-wit.svg" alt="RHIS" />
+                    </a>
                 </footer>
             </body>
         </html>

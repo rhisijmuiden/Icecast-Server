@@ -211,6 +211,12 @@ typedef struct _config_tls_context {
     char *cipher_list;
 } config_tls_context_t;
 
+typedef enum {
+    RELAY_TLS_UNSET = 0,
+    RELAY_TLS_OFF,
+    RELAY_TLS_ON
+} relay_tls_t;
+
 typedef struct {
     char *server;
     int port;
@@ -219,6 +225,8 @@ typedef struct {
     char *password;
     char *bind;
     int mp3metadata;
+    /* set by <uri>, as the scheme there decides on TLS */
+    relay_tls_t tls;
 } relay_config_upstream_t;
 
 typedef struct {

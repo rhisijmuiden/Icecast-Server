@@ -967,10 +967,14 @@ static inline xmlNodePtr __add_listener(client_t        *client,
         sock = listensocket_get_listener(con->listensocket_real)->id;
         if (sock)
             xmlNewTextChild(node, NULL, XMLSTR("listensocketreal"), XMLSTR(sock));
+        /* get_listener() keeps a read lock; without this release the next config reload deadlocks. */
+        listensocket_release_listener(con->listensocket_real);
 
         sock = listensocket_get_listener(con->listensocket_effective)->id;
         if (sock)
             xmlNewTextChild(node, NULL, XMLSTR("listensocketeffective"), XMLSTR(sock));
+        /* get_listener() keeps a read lock; without this release the next config reload deadlocks. */
+        listensocket_release_listener(con->listensocket_effective);
     }
 
     do {

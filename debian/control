@@ -1,0 +1,37 @@
+Source: icecast-server
+Section: sound
+Priority: optional
+Maintainer: RHIS <noreply@rhis.nl>
+Rules-Requires-Root: no
+Standards-Version: 4.7.0
+Homepage: https://github.com/rhisijmuiden/Icecast-Server
+Vcs-Git: https://github.com/rhisijmuiden/Icecast-Server.git
+Vcs-Browser: https://github.com/rhisijmuiden/Icecast-Server
+# The panel also needs Go (see panel/go.mod for the version), which is newer than what Debian stable ships.
+Build-Depends: debhelper-compat (= 13),
+ autoconf,
+ automake,
+ libcurl4-openssl-dev,
+ libmaxminddb-dev,
+ libogg-dev,
+ librhash-dev,
+ libspeex-dev,
+ libssl-dev,
+ libtheora-dev,
+ libtool,
+ libvorbis-dev,
+ libxml2-dev,
+ libxslt1-dev,
+ pkgconf | pkg-config
+
+Package: icecast-server
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, adduser, media-types | mime-support, ca-certificates
+Conflicts: icecast2
+Replaces: icecast2
+Description: Icecast streaming server with a modern admin panel
+ Icecast streams audio to listeners over the internet, for example for an
+ internet radio station. It handles Opus, Ogg, WebM, MP3 and AAC.
+ .
+ This edition adds a web panel with statistics, passwords, mounts, relays,
+ mail alerts, backups and updates, and a new page for listeners.

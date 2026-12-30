@@ -1,0 +1,9 @@
+# Address of the admin panel. Use 127.0.0.1:8008 behind a reverse proxy.
+ICECAST_PANEL_LISTEN=:8008
+
+# auto = own certificate made at first start, off = plain HTTP (only behind a
+# proxy), or "/path/cert.pem,/path/key.pem".
+ICECAST_PANEL_TLS=auto
+
+# Set to 1 when a reverse proxy sets X-Forwarded-For.
+ICECAST_PANEL_TRUST_PROXY=0

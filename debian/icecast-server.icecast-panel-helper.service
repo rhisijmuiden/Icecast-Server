@@ -1,0 +1,13 @@
+# Runs as root, only when the panel leaves a request. It accepts "restart" and
+# "update" and looks up and verifies the update itself.
+[Unit]
+Description=Carry out a restart or update for the Icecast panel
+RefuseManualStop=yes
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/default/icecast-panel
+ExecStart=/usr/bin/icecast-panel helper
+StateDirectory=icecast-panel-helper
+StateDirectoryMode=0755
+TimeoutStartSec=infinity
