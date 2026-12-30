@@ -1445,7 +1445,7 @@ static void command_shoutcast_metadata(client_t *client,
         return;
     }
 
-    if (source->parser->req_type == httpp_req_put) {
+    if (source->parser && source->parser->req_type == httpp_req_put) {
         ICECAST_LOG_ERROR("Got legacy shoutcast-style metadata update command "
             "on source connected with PUT at mountpoint %s", source->mount);
     }
