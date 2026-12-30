@@ -292,7 +292,7 @@ static void mp3_set_title(source_t *source)
         len += 3;
 
     if (source_mp3->inline_url) {
-        char *end = strstr (source_mp3->inline_url, "';");
+        char *end = strstr (source_mp3->inline_url + 11, "';");
         if (end)
             len += end - source_mp3->inline_url+2;
     } else if (in_url) {
@@ -338,11 +338,10 @@ static void mp3_set_title(source_t *source)
         {
             if (source_mp3->inline_url)
             {
-                char *end = strstr (source_mp3->inline_url, "';");
-                ssize_t urllen = size;
-                if (end) urllen = end - source_mp3->inline_url + 2;
-                if ((ssize_t)(size-r) > urllen)
-                    snprintf (p->data+r, size-r, "StreamUrl='%s';", source_mp3->inline_url+11);
+                const char *value = source_mp3->inline_url + 11; /* skip "StreamUrl='" */
+                const char *end = strstr (value, "';");
+                if (end && (ssize_t)(size-r) > (end - source_mp3->inline_url + 2))
+                    snprintf (p->data+r, size-r, "StreamUrl='%.*s';", (int)(end - value), value);
             }
             else if (url)
                 snprintf (p->data+r, size-r, "StreamUrl='%s';", url);
@@ -350,6 +349,10 @@ static void mp3_set_title(source_t *source)
         ICECAST_LOG_DEBUG("shoutcast metadata block setup with %s", p->data+1);
         filter_shoutcast_metadata (source, p->data, size, false);
 
+        /* inline_url points into the buffer we are about to release, so it must
+         * be moved over to the new one (CVE-2026-132177). */
+        if (source_mp3->inline_url)
+            source_mp3->inline_url = strstr (p->data+1, "StreamUrl='");
         refbuf_release (source_mp3->metadata);
         source_mp3->metadata = p;
     }
