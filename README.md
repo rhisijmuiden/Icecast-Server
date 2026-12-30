@@ -95,6 +95,7 @@ ICECAST_PANEL_TRUST_PROXY=1
 - Fixed a lock that was never released after listing listeners. The next configuration reload then froze the server.
 - Fixed crashes that any visitor could cause by reading the public statistics while a title changed or a source left.
 - The title history has start times, skips repeats and reads titles in other encodings. `<max-history>` of a mount sets its length, 10 by default.
+- New listeners of MP3 and AAC streams start on a whole audio frame, so browsers play within a second instead of first collecting 128 KiB.
 
 The fixes have tests in `tests/regression`.
 
