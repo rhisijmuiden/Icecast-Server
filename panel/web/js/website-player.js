@@ -1,5 +1,7 @@
 /* Player for other websites. The same file runs in player.html and in the preview of the panel
    (panel/web/js/website-player.js), a test keeps both copies equal. Text from streams only goes in as text. */
+import { playLive } from './live-audio.js';
+
 const TEXT = {
   en: { play: 'Play {name}', stop: 'Stop {name}', idle: 'Press play to listen', loading: 'Connecting', playing: 'Live', retry: 'Connection lost, trying again', off: 'Not on air right now', error: 'Playing does not work right now, try again later', volume: 'Volume' },
   nl: { play: '{name} afspelen', stop: '{name} stoppen', idle: 'Druk op afspelen om te luisteren', loading: 'Verbinden', playing: 'Live', retry: 'Verbinding weg, we proberen het opnieuw', off: 'Nu niet in de lucht', error: 'Afspelen lukt nu niet, probeer het later opnieuw', volume: 'Volume' },
@@ -29,16 +31,16 @@ function signOn(hex) {
  */
 export function createPlayer(el, { name, src, onAir = async () => null, onState = () => {}, lang = 'en', theme = 'light', layout = 'bar', color = '', logos = '' }) {
   const words = TEXT[lang] || TEXT.en, audio = new Audio();
-  let state = 'idle', title = '', heard = false, tries = 0, timer = 0, turn = 0;
+  let state = 'idle', title = '', heard = false, tries = 0, timer = 0, turn = 0, line = new AbortController();
 
   const button = make('button', 'ep-play', { type: 'button' });
-  const heading = make('b', 'ep-name'), line = make('span', 'ep-line'), what = make('div', 'ep-what');
+  const heading = make('b', 'ep-name'), status = make('span', 'ep-line'), what = make('div', 'ep-what');
   const volume = make('input', 'ep-vol', { type: 'range', min: 0, max: 1, step: 0.05, value: 0.8 });
   audio.preload = 'none';
   audio.volume = 0.8;
   volume.setAttribute('aria-label', words.volume);
-  line.setAttribute('role', 'status');
-  what.append(heading, line);
+  status.setAttribute('role', 'status');
+  what.append(heading, status);
   el.classList.add('ep', layout === 'card' ? 'ep-card' : 'ep-bar');
   el.dataset.theme = theme === 'dark' ? 'dark' : 'light';
   el.lang = TEXT[lang] ? lang : 'en';
@@ -58,18 +60,19 @@ export function createPlayer(el, { name, src, onAir = async () => null, onState 
     button.replaceChildren(svg('0 0 20 20', [on ? STOP : PLAY], 'ep-sign'));
     button.setAttribute('aria-label', words[on ? 'stop' : 'play'].replace('{name}', () => name));
     heading.textContent = heading.title = name;
-    line.textContent = line.title = (['idle', 'playing'].includes(state) && title) || words[state];
+    status.textContent = status.title = (['idle', 'playing'].includes(state) && title) || words[state];
     el.classList.toggle('ep-on', state === 'playing');
   }
   function set(next) { if (state !== next) { state = next; draw(); onState(state); } }
   function close() {                        // without an address the connection closes, so nobody counts after stopping
     clearTimeout(timer);
+    line.abort();
     audio.pause(); audio.removeAttribute('src'); audio.load();
   }
   function stop(next = 'idle') { heard = false; tries = 0; close(); set(next); }
   function open() {
-    audio.src = src();
-    audio.play().catch(e => { if (e.name === 'NotAllowedError' && busy()) stop(); });
+    line = new AbortController();
+    playLive(audio, src(), line.signal).catch(e => { if (e.name === 'NotAllowedError' && busy()) stop(); });
   }
   async function lost() {
     if (!busy() || !audio.hasAttribute('src')) return;

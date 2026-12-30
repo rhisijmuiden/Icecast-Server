@@ -4,12 +4,13 @@ import { h, text, solid, STOP } from './dom.js';
 import { t } from './i18n.js';
 import { link, q } from './api.js';
 import { local } from './store.js';
+import { playLive } from './live-audio.js';
 
 const audio = new Audio();
 audio.preload = 'none';
 audio.volume = local.get('volume') ?? 0.8;
 const subs = new Set();
-let mount = null, status = 'idle';
+let mount = null, status = 'idle', line = new AbortController();
 
 const emit = () => subs.forEach(fn => fn());
 const set = next => { status = next; emit(); };
@@ -27,12 +28,14 @@ export const player = {
     status = 'loading';
     // A fresh query string prevents the browser from replaying old, buffered audio.
     // Through the panel itself: browsers block http audio on a https page.
-    audio.src = link('/listen?mount=' + q(m.path)) + '&_=' + Date.now();
-    audio.play().catch(e => { if (e.name !== 'AbortError' && mount?.path === m.path) set('error'); });
+    line.abort();
+    line = new AbortController();
+    playLive(audio, link('/listen?mount=' + q(m.path)) + '&_=' + Date.now(), line.signal).catch(e => { if (e.name !== 'AbortError' && mount?.path === m.path) set('error'); });
     emit();
   },
   stop() {
     mount = null;
+    line.abort();
     audio.pause();
     audio.removeAttribute('src');   // closes the connection, so you do not count as a listener
     audio.load();

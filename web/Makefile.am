@@ -15,6 +15,7 @@ nobase_web_DATA = \
     assets/css/player.css \
     assets/js/public.js \
     assets/js/player.js \
+    assets/js/live-audio.js \
     assets/js/player-page.js \
     assets/fonts/OFL.txt \
     assets/fonts/schibsted-grotesk-latin-wght-normal.woff2 \
