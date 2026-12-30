@@ -36,6 +36,14 @@ CREATE TABLE IF NOT EXISTS hours(
   listener_minutes REAL NOT NULL, minutes INTEGER NOT NULL, max INTEGER NOT NULL, bytes INTEGER NOT NULL,
   PRIMARY KEY(ts, mount)) WITHOUT ROWID;
 
+-- One row each time a title was played: sum/n is the average number of listeners.
+-- before is the number just before it started, NULL when that says nothing.
+CREATE TABLE IF NOT EXISTS plays(
+  start INTEGER NOT NULL, mount INTEGER NOT NULL, title TEXT NOT NULL,
+  sum INTEGER NOT NULL, n INTEGER NOT NULL, max INTEGER NOT NULL,
+  before INTEGER, last INTEGER NOT NULL,
+  PRIMARY KEY(start, mount)) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS audience(
   ts INTEGER NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, n INTEGER NOT NULL,
   PRIMARY KEY(ts, kind, key)) WITHOUT ROWID;
@@ -78,6 +86,14 @@ type Sample struct {
 	Path, Name string
 	Listeners  int
 	Bytes      int64 // sent since the previous measurement
+	Play       *Play // nil: no title
+}
+
+// Play is the title that a mount plays.
+type Play struct {
+	Title  string
+	Start  int64 // unix seconds, identifies this play
+	Before *int  // listeners just before it started, nil: unknown
 }
 
 func hourOf(ts int64) int64 { return ts - ts%3600 }
@@ -108,6 +124,13 @@ func (s *Store) Add(at time.Time, samples []Sample) error {
 		}
 		if err := put(id, m.Listeners, m.Bytes); err != nil {
 			return err
+		}
+		if p := m.Play; p != nil {
+			if _, err := tx.Exec(`INSERT INTO plays(start,mount,title,sum,n,max,before,last) VALUES(?,?,?,?,1,?,?,?)
+				ON CONFLICT DO UPDATE SET sum=sum+excluded.sum, n=n+1, max=MAX(max,excluded.max), last=excluded.last`,
+				p.Start, id, p.Title, m.Listeners, m.Listeners, p.Before, m.Listeners); err != nil {
+				return err
+			}
 		}
 		total += m.Listeners
 		bytes += m.Bytes
@@ -143,6 +166,7 @@ func (s *Store) Cleanup(now time.Time) error {
 		{`DELETE FROM minutes WHERE ts<?`, keepMinutes},
 		{`DELETE FROM hours WHERE ts<?`, keepHours},
 		{`DELETE FROM audience WHERE ts<?`, keepHours},
+		{`DELETE FROM plays WHERE start<?`, keepHours},
 	} {
 		if _, err := s.DB.Exec(q.sql, now.Add(-q.keep).Unix()); err != nil {
 			return err

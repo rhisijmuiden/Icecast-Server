@@ -230,6 +230,22 @@ func (s *Server) statsCSV(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+func (s *Server) titles(w http.ResponseWriter, r *http.Request) error {
+	q := r.URL.Query()
+	rng, order := q.Get("range"), q.Get("sort")
+	if !store.ValidRange(rng) {
+		return invalid("range")
+	}
+	if !store.ValidTitleOrder(order) {
+		return invalid("sort")
+	}
+	list, err := s.Store.Titles(rng, q.Get("mount"), order, time.Now())
+	if err != nil {
+		return err
+	}
+	return ok(w, map[string]any{"titles": list})
+}
+
 func (s *Server) listeners(w http.ResponseWriter, r *http.Request) error {
 	list, err := s.Icecast.Listeners(r.Context(), r.URL.Query().Get("mount"))
 	if err != nil {

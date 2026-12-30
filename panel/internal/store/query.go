@@ -310,3 +310,56 @@ func (s *Store) hoursOfDay(st *Stats, loc *time.Location) error {
 	}
 	return rows.Err()
 }
+
+// Title says how well one title did on one mount.
+type Title struct {
+	Path    string   `json:"path"`
+	Name    string   `json:"name"`
+	Title   string   `json:"title"`
+	Plays   int      `json:"plays"`
+	Average float64  `json:"average"`
+	Gain    *float64 `json:"gain"` // listeners won or lost per play; nil: unknown
+	Peak    int      `json:"peak"`
+	LastAt  int64    `json:"lastAt"`
+}
+
+const maxTitles = 25
+
+var titleOrder = map[string]string{
+	"gain":    "gain DESC NULLS LAST, average DESC, last_at DESC",
+	"average": "average DESC, last_at DESC",
+}
+
+func ValidTitleOrder(o string) bool { return titleOrder[o] != "" }
+
+// Titles returns the best titles that started in this range; mount "" is all mounts.
+func (s *Store) Titles(rng, mount, order string, now time.Time) ([]Title, error) {
+	spec, ok := ranges[rng]
+	if !ok || !ValidTitleOrder(order) {
+		return nil, errors.New("unknown range or order")
+	}
+	edges := spec.edges(now)
+	rows, err := s.DB.Query(`SELECT m.path, m.name, p.title, COUNT(*), 1.0*SUM(p.sum)/SUM(p.n) AS average,
+		AVG(p.last-p.before) AS gain, MAX(p.max), MAX(p.start) AS last_at
+		FROM plays p JOIN mounts m ON m.id=p.mount
+		WHERE p.start>=? AND p.start<? AND (?='' OR m.path=?)
+		GROUP BY p.mount, p.title ORDER BY `+titleOrder[order]+` LIMIT ?`,
+		edges[0], edges[spec.points], mount, mount, maxTitles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Title{}
+	for rows.Next() {
+		var t Title
+		if err := rows.Scan(&t.Path, &t.Name, &t.Title, &t.Plays, &t.Average, &t.Gain, &t.Peak, &t.LastAt); err != nil {
+			return nil, err
+		}
+		t.Average = round1(t.Average)
+		if t.Gain != nil {
+			*t.Gain = round1(*t.Gain)
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}

@@ -92,6 +92,12 @@ function stats(range) {
     hours: Array.from({ length: 24 }, (_, i) => fresh ? 0 : 420 + 380 * Math.sin((i - 9) / 24 * 2 * Math.PI) + (i === 8 ? 260 : 0)),
   };
 }
+const SONGS = ['Mira Holm - Winterlicht', 'Kolvik - Onder nul', 'Trio Sneeuwuil - Stille haven', 'Fjordlicht - Langzaam', 'Anna Berk - Noordwaarts', 'Kompas - Lange nacht', 'Vlok - Zonder geluid', 'Lumi - Spoor in de sneeuw'];
+function titles(sort, mount) {
+  if (['new', 'empty'].includes(db.scenario)) return [];
+  return [0, 1].flatMap(k => SONGS.map((title, i) => ({ path: DEMO[k][1], name: DEMO[k][0], title: db.scenario === 'xss' ? EVIL + i : title, plays: 1 + (i * 5 + k) % 9, average: DEMO[k][5] * (0.6 + ((i * 3 + k) % 8) / 20), gain: i === 7 ? null : 31.4 - i * 7 - k * 12, peak: DEMO[k][5], lastAt: now() - 900 * (i + 1) })))
+    .filter(x => !mount || x.path === mount).sort((a, b) => sort === 'average' ? b.average - a.average : (b.gain ?? -1e9) - (a.gain ?? -1e9));
+}
 const AGENTS = ['VLC/3.0.21 LibVLC/3.0.21', 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0', 'Linux UPnP/1.0 Sonos/83.1-61240', 'foobar2000/2.24', 'Lavf/61.7.100'];
 const listeners = mount => Array.from({ length: 12 }, (_, i) => ({ id: String(100 + i), ip: i % 4 === 3 ? `2001:db8::${i}a:4f` : `203.0.113.${17 + i * 11}`, agent: db.scenario === 'xss' ? EVIL : AGENTS[i % 5], country: ['NL', 'BE', 'NL', 'DE', 'NO', ''][i % 6], connectedSeconds: 40 + i * i * 911 + Math.floor(Date.now() / 1000) % 1000, tls: i % 2 === 0 })).filter(l => !db.kicked.has(mount + l.id));
 const logs = name => Array.from({ length: 200 }, (_, i) => {
@@ -121,6 +127,7 @@ const ROUTES = {
   'GET /session': () => ({ user: db.user, host: db.settings.hostname, version: db.info.version, setupNeeded: setup(), restartRequired: !!db.restartNeeded }),
   'GET /overview': (b, q, req) => overview(req),
   'GET /stats': (b, q) => stats(q.get('range')),
+  'GET /titles': (b, q) => ({ titles: titles(q.get('sort'), q.get('mount')) }),
   'GET /mounts/listeners': (b, q) => ({ listeners: listeners(q.get('mount')) }),
   'POST /mounts/kick-listener': b => { db.kicked.add(b.mount + b.id); },
   'POST /mounts/kick-source': b => { db.stopped.add(b.mount); },

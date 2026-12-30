@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"log/slog"
 	"maps"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,9 +21,14 @@ const (
 	audienceEvery = 5 * time.Minute
 	// After a longer gap the byte counters say nothing about this minute.
 	maxGap = 2 * time.Minute
+	// Listeners need this long to come back after a source reconnects.
+	settle = 5 * time.Minute
 )
 
-type counter struct{ bytes, since int64 }
+type counter struct {
+	bytes, since int64
+	listeners    int
+}
 
 type Collector struct {
 	Icecast  *icecast.Client
@@ -162,23 +168,44 @@ func (c *Collector) samples(st *icecast.Stats, now time.Time) ([]store.Sample, m
 			continue
 		}
 		live[s.Mount] = true
-		next[s.Mount] = counter{s.BytesSent, s.Since}
+		next[s.Mount] = counter{s.BytesSent, s.Since, s.Listeners}
 		delta := int64(0)
+		prev, seen := c.counters[s.Mount]
 		if known {
-			prev, seen := c.counters[s.Mount]
 			delta = s.BytesSent // a new source or server counts from zero
 			if seen && !restarted && prev.since == s.Since && s.BytesSent >= prev.bytes {
 				delta -= prev.bytes
 			}
 		}
 		total += delta
-		out = append(out, store.Sample{Path: s.Mount, Name: s.Name, Listeners: s.Listeners, Bytes: delta})
+		out = append(out, store.Sample{Path: s.Mount, Name: s.Name, Listeners: s.Listeners, Bytes: delta,
+			Play: play(s, prev, known && seen && !restarted && prev.since == s.Since, now)})
 	}
 	if known && gap > 0 {
 		c.setKbps(int(float64(total) * 8 / 1000 / gap.Seconds()))
 	}
 	c.counters, c.instance, c.lastPoll = next, st.Instance, now
 	return out, live
+}
+
+const maxTitle = 300 // characters
+
+// play describes the current title, or nil when there is none. same tells that
+// prev is an earlier measurement of the same connection.
+func play(s icecast.Source, prev counter, same bool, now time.Time) *store.Play {
+	title := strings.TrimSpace(s.Title)
+	if title == "" || title == s.Name || s.TitleSince <= 0 || s.TitleSince > now.Unix()+60 {
+		return nil // many encoders send the name of the station between two titles
+	}
+	if r := []rune(title); len(r) > maxTitle {
+		title = string(r[:maxTitle])
+	}
+	p := &store.Play{Title: title, Start: s.TitleSince}
+	// Just after a source connects, the listeners return: not because of the title.
+	if same && s.TitleSince-s.Since >= int64(settle/time.Second) {
+		p.Before = &prev.listeners
+	}
+	return p
 }
 
 // audience counts countries and players. Addresses are not kept (GDPR).

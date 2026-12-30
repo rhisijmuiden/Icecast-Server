@@ -3,6 +3,7 @@ package store
 import (
 	"maps"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 	_ "time/tzdata"
@@ -140,4 +141,57 @@ func TestYearHasLocalDays(t *testing.T) {
 	if st.Summary.Peak != 7 || *st.Summary.PeakAt != at(10, 26, 0, 0).Unix() {
 		t.Errorf("%+v", st.Summary)
 	}
+}
+
+func TestTitles(t *testing.T) {
+	s := open(t)
+	now := time.Unix(1_800_000_000, 0)
+	at := now.Add(-3 * time.Hour)
+	play := func(path, title string, before *int, listeners ...int) {
+		t.Helper()
+		p := &Play{Title: title, Start: at.Unix(), Before: before}
+		for _, n := range listeners {
+			if err := s.Add(at, []Sample{{Path: path, Name: "N" + path, Listeners: n, Play: p}}); err != nil {
+				t.Fatal(err)
+			}
+			at = at.Add(30 * time.Second)
+		}
+	}
+	n := func(i int) *int { return &i }
+	play("/a", "Unknown", nil, 100, 100)
+	play("/a", "Winner", n(100), 110, 120)
+	play("/a", "Loser", n(130), 130, 100)
+	play("/a", "Winner", n(90), 90, 100)
+	play("/b", "Winner", n(2), 2, 2)
+
+	check := func(mount, order string, want ...string) []Title {
+		t.Helper()
+		list, err := s.Titles("24h", mount, order, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, x := range list {
+			got = append(got, x.Path+" "+x.Title)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s %s: got %q", mount, order, got)
+		}
+		return list
+	}
+	list := check("", "gain", "/a Winner", "/b Winner", "/a Loser", "/a Unknown")
+	if w := list[0]; w.Plays != 2 || w.Average != 105 || *w.Gain != 15 || w.Peak != 120 || w.Name != "N/a" {
+		t.Errorf("%+v", w)
+	}
+	if *list[2].Gain != -30 || list[3].Gain != nil {
+		t.Errorf("%+v", list)
+	}
+	check("/a", "average", "/a Loser", "/a Winner", "/a Unknown")
+	if _, err := s.Titles("24h", "", "title; DROP TABLE plays", now); err == nil {
+		t.Error("unknown order accepted")
+	}
+	if err := s.Cleanup(now.Add(keepHours + time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	check("", "gain")
 }
