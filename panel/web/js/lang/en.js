@@ -64,7 +64,6 @@ export default {
   'err.connect_failed': 'No connection could be made.',
   'err.smtp_failed': 'The mail server refused the message.',
   'err.busy': 'Something else is still running. Try again in a moment.',
-  'err.https_unsupported': 'Icecast can only relay from http:// addresses. Ask the other server for its http address.',
   'err.not_audio': 'This mount does not send audio.',
   'err.bad_file': 'This file is not a backup of this panel.',
   'err.internal': 'Something went wrong on the server. The error log says more.',

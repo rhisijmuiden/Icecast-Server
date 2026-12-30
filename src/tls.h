@@ -29,6 +29,8 @@ void       tls_initialize(void);
 void       tls_shutdown(void);
 
 tls_ctx_t *tls_ctx_new(const char *cert_file, const char *key_file, const char *cipher_list);
+/* Context for outgoing connections. The certificate of the peer is always verified against the system's CAs. */
+tls_ctx_t *tls_ctx_new_client(void);
 void       tls_ctx_ref(tls_ctx_t *ctx);
 void       tls_ctx_unref(tls_ctx_t *ctx);
 
@@ -38,6 +40,13 @@ void       tls_unref(tls_t *tls);
 
 void       tls_set_incoming(tls_t *tls);
 void       tls_set_socket(tls_t *tls, sock_t sock);
+
+/* Run the handshake of an outgoing connection. The socket must be non-blocking.
+ * hostname is used for SNI and must match the certificate. Returns 0 on success.
+ */
+int        tls_connect(tls_t *tls, sock_t sock, const char *hostname, int timeout_ms);
+/* Number of bytes that can be read without any new data arriving at the socket. */
+int        tls_pending(tls_t *tls);
 
 int        tls_want_io(tls_t *tls);
 

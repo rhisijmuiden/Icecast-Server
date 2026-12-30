@@ -10,4 +10,4 @@ EnvironmentFile=-/etc/default/icecast-panel
 ExecStart=/usr/bin/icecast-panel helper
 StateDirectory=icecast-panel-helper
 StateDirectoryMode=0755
-TimeoutStartSec=15min
+TimeoutStartSec=infinity

@@ -64,7 +64,6 @@ export default {
   'err.connect_failed': 'Er kon geen verbinding worden gemaakt.',
   'err.smtp_failed': 'De mailserver weigerde het bericht.',
   'err.busy': 'Er loopt nog iets anders. Probeer het zo opnieuw.',
-  'err.https_unsupported': 'Icecast kan alleen relayen vanaf http://-adressen. Vraag de andere server om zijn http-adres.',
   'err.not_audio': 'Deze mount stuurt geen audio.',
   'err.bad_file': 'Dit bestand is geen back-up van dit paneel.',
   'err.internal': 'Er ging iets mis op de server. In het foutenlogboek staat meer.',

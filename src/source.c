@@ -65,6 +65,7 @@
 #include "slave.h"
 #include "acl.h"
 #include "navigation.h"
+#include "tls.h"
 
 #undef CATMODULE
 #define CATMODULE "source"
@@ -515,7 +516,12 @@ static refbuf_t *get_next_buffer (source_t *source)
         time_t current = time(NULL);
 
         if (source->client) {
-            fds = util_timed_wait_for_fd(source->con->sock, delay);
+            /* TLS may already hold decrypted data the socket knows nothing about. */
+            if (tls_pending(source->con->tls) > 0) {
+                fds = 1;
+            } else {
+                fds = util_timed_wait_for_fd(source->con->sock, delay);
+            }
         } else {
             thread_sleep(delay*1000);
             source->last_read = current;

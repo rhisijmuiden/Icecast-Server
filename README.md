@@ -37,7 +37,7 @@ The panel makes its own certificate, so your browser warns you once. If you had 
 
 ![Passwords](docs/screenshots/passwords.png)
 
-**Relays.** Carry a stream from another Icecast server. Test the connection before you add it.
+**Relays.** Carry a stream from another Icecast server, over http or https. Test the connection before you add it.
 
 ![Relays](docs/screenshots/relays.png)
 

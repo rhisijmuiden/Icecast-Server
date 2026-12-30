@@ -7,7 +7,7 @@
 - Session: cookie `icp_session` (HttpOnly, SameSite=Strict, Secure on TLS). Login uses the Icecast admin user and password from `icecast.xml`.
 - Every non-GET request needs header `X-Panel: 1` (CSRF guard) or gets 403 `csrf`.
 - Errors: HTTP 4xx/5xx with `{"error":{"code":"<code>","field":"<optional field name>"}}`. The frontend translates `code`; the backend never sends prose. `error.errorDetail` may add a technical string (for connection tests), `error.retryAfter` the seconds to wait.
-- Codes: `unauthorized` 401, `rate_limited` 429 (+`retryAfter`), `csrf` 403, `invalid` 422 (+`field`), `not_found` 404, `exists` 409, `icecast_down` 502, `connect_failed` 502, `smtp_failed` 502, `busy` 409, `https_unsupported` 422 (field `url`, relays), `not_audio` 415 (`/listen`), `internal` 500.
+- Codes: `unauthorized` 401, `rate_limited` 429 (+`retryAfter`), `csrf` 403, `invalid` 422 (+`field`), `not_found` 404, `exists` 409, `icecast_down` 502, `connect_failed` 502, `smtp_failed` 502, `busy` 409, `not_audio` 415 (`/listen`), `internal` 500.
 - Passwords are never returned. Fields named `hasPassword` say whether one is set. On write, an absent or empty password means "keep".
 - `restartRequired: true` in a write response: the change is saved but needs a server restart. All other writes are reloaded immediately. The panel remembers this until Icecast has a new start time; `GET /session` and `GET /overview` return the remembered `restartRequired`.
 
@@ -31,7 +31,7 @@
 ## Relays
 - `GET /relays` -> `{relays:[Relay]}`, `POST /relays`, `PUT /relays` (key `mount`), `DELETE /relays?mount=/x`. Same answers and `clearPassword` as for mounts.
 - `Relay`: `{mount, url (http/https), onDemand, username, hasPassword, metadata:bool, live:bool (read only)}`.
-- Icecast 2.5 cannot relay from https: it ignores such an address and connects to 127.0.0.1:80. Until `src/` supports it (constant `coreRelaysHTTPS`), https gives `https_unsupported`. A query string in `url` is `invalid`.
+- https relays verify the certificate against the CAs of the system (added to the core in `src/slave.c`). A query string in `url` is `invalid`.
 - `errorDetail` of `connect_failed`: `blocked`, `dns`, `refused`, `timeout`, `tls`, `no_http`, `no_data`, `not_audio`, `http_<status>`.
 - `POST /relays/test` `{url, username, password, mount?}` -> `{ok:true, contentType, format, bitrate, name}` | 502 `connect_failed`. With `mount` and empty password the stored one is used, only when url host is unchanged.
 

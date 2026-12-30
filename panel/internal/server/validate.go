@@ -68,11 +68,6 @@ func validWebURL(s string) bool {
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && len(s) <= 1000
 }
 
-// coreRelaysHTTPS: Icecast 2.5.0 has no TLS for relays. It ignores an https
-// address and silently connects to 127.0.0.1:80 instead, so we refuse it.
-// Set to true when src/slave.c learns TLS.
-const coreRelaysHTTPS = false
-
 // parseRelayURL validates the address of an upstream stream.
 func parseRelayURL(raw string) (*url.URL, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
@@ -83,9 +78,6 @@ func parseRelayURL(raw string) (*url.URL, error) {
 	// Icecast only uses host, port and path; a query would get lost.
 	if u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
 		return nil, apiError{status: 422, Code: "invalid", Field: "url", Detail: "query_unsupported"}
-	}
-	if u.Scheme == "https" && !coreRelaysHTTPS {
-		return nil, apiError{status: 422, Code: "https_unsupported", Field: "url"}
 	}
 	if u.Path == "" {
 		u.Path = "/"

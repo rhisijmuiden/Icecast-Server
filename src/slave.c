@@ -138,6 +138,7 @@ static inline void relay_config_upstream_copy(relay_config_upstream_t *dst, cons
     dst->port = src->port;
 
     dst->mp3metadata = src->mp3metadata;
+    dst->tls = src->tls;
 }
 
 static inline relay_config_t *relay_config_copy (relay_config_t *r)
@@ -241,7 +242,76 @@ void slave_shutdown(void)
 }
 
 
-/* Actually open the connection and do some http parsing, handle any 302
+#define RELAY_CONNECT_TIMEOUT 10 /* seconds */
+#define RELAY_REQUEST_FORMAT \
+    "GET %s HTTP/1.0\r\n" \
+    "User-Agent: %s\r\n" \
+    "Host: %s\r\n" \
+    "%s" \
+    "%s" \
+    "\r\n"
+
+/* Read the header of a response from a TLS connection.
+ * Counterpart of util_read_header() which works on the plain socket.
+ */
+static bool relay_read_header_tls(connection_t *con, char *header, size_t len)
+{
+    ice_config_t *config = config_get_config();
+    time_t deadline = time(NULL) + config->header_timeout;
+    size_t pos = 0;
+
+    config_release_config();
+
+    while (pos < (len - 1)) {
+        char c;
+        ssize_t ret = connection_read_bytes(con, &c, 1);
+
+        if (ret == 1) {
+            if (c == '\r')
+                continue;
+            header[pos++] = c;
+            if (pos > 1 && header[pos - 1] == '\n' && header[pos - 2] == '\n') {
+                header[pos] = 0;
+                return true;
+            }
+        } else if (con->error || time(NULL) >= deadline || global.running != ICECAST_RUNNING) {
+            break;
+        } else {
+            util_timed_wait_for_fd(con->sock, 250);
+        }
+    }
+
+    return false;
+}
+
+static bool relay_send_request_tls(connection_t *con, const char *request)
+{
+    time_t deadline = time(NULL) + RELAY_CONNECT_TIMEOUT;
+    size_t len = strlen(request);
+
+    while (len) {
+        ssize_t ret = connection_send_bytes(con, request, len);
+
+        if (ret > 0) {
+            request += ret;
+            len -= ret;
+        } else if (con->error || time(NULL) >= deadline) {
+            return false;
+        } else {
+            thread_sleep(10000);
+        }
+    }
+
+    return true;
+}
+
+static bool relay_is_redirect(const char *code)
+{
+    return code && (strcmp(code, "301") == 0 || strcmp(code, "302") == 0 || strcmp(code, "303") == 0 ||
+            strcmp(code, "307") == 0 || strcmp(code, "308") == 0);
+}
+
+/* Actually open the connection and do some http parsing, handle any redirect
  * responses within here.
  */
 #define _GET_UPSTREAM_SETTING(n) ((upstream && upstream->n) ? upstream->n : relay->config->upstream_default.n)
@@ -255,6 +325,9 @@ static client_t *open_relay_connection (relay_t *relay, relay_config_upstream_t 
     char *server = strdup(_GET_UPSTREAM_SETTING(server));
     char *mount = strdup(_GET_UPSTREAM_SETTING(mount));
     int port = _GET_UPSTREAM_SETTING(port);
+    /* an upstream with its own server also has its own scheme */
+    bool use_tls = ((upstream && (upstream->tls != RELAY_TLS_UNSET || upstream->server)) ?
+            upstream->tls : relay->config->upstream_default.tls) == RELAY_TLS_ON;
     char *auth_header;
     char header[4096];
 
@@ -269,7 +342,7 @@ static client_t *open_relay_connection (relay_t *relay, relay_config_upstream_t 
 
         auth_header = malloc(len);
         snprintf(auth_header, len, "%s:%s", _GET_UPSTREAM_SETTING(username), _GET_UPSTREAM_SETTING(password));
-        esc_authorisation = util_base64_encode(auth_header, len);
+        esc_authorisation = util_base64_encode(auth_header, strlen(auth_header));
         free(auth_header);
         len = strlen(esc_authorisation) + 24;
         auth_header = malloc(len);
@@ -282,10 +355,11 @@ static client_t *open_relay_connection (relay_t *relay, relay_config_upstream_t 
 
     while (redirects < 10) {
         sock_t streamsock;
+        bool header_ok;
 
-        ICECAST_LOG_INFO("connecting to %s:%d", server, port);
+        ICECAST_LOG_INFO("connecting to %s:%d%s", server, port, use_tls ? " with TLS" : "");
 
-        streamsock = sock_connect_wto_bind(server, port, _GET_UPSTREAM_SETTING(bind), 10);
+        streamsock = sock_connect_wto_bind(server, port, _GET_UPSTREAM_SETTING(bind), RELAY_CONNECT_TIMEOUT);
         if (streamsock == SOCK_ERROR) {
             ICECAST_LOG_WARN("Failed to connect to %s:%d", server, port);
             break;
@@ -297,19 +371,36 @@ static client_t *open_relay_connection (relay_t *relay, relay_config_upstream_t 
          * state so (the typical case).  It's harmless in the vorbis case. If
          * we don't send in this header then relay will not have mp3 metadata.
          */
-        sock_write(streamsock, "GET %s HTTP/1.0\r\n"
-                "User-Agent: %s\r\n"
-                "Host: %s\r\n"
-                "%s"
-                "%s"
-                "\r\n",
-                mount,
-                server_id,
-                server,
-                _GET_UPSTREAM_SETTING(mp3metadata) ? "Icy-MetaData: 1\r\n" : "",
-                auth_header);
         memset(header, 0, sizeof(header));
-        if (util_read_header(con->sock, header, 4096, READ_ENTIRE_HEADER) == 0) {
+        if (use_tls) {
+            char hostport[300];
+            char *request;
+            size_t len;
+
+            if (connection_connect_tls(con, server, RELAY_CONNECT_TIMEOUT * 1000) != 0)
+                break;
+
+            if (port == 443) {
+                snprintf(hostport, sizeof(hostport), "%s", server);
+            } else {
+                snprintf(hostport, sizeof(hostport), "%s:%d", server, port);
+            }
+
+            len = strlen(mount) + strlen(server_id) + strlen(hostport) + strlen(auth_header) + sizeof(RELAY_REQUEST_FORMAT) + 32;
+            request = malloc(len);
+            if (!request)
+                break;
+            snprintf(request, len, RELAY_REQUEST_FORMAT, mount, server_id, hostport,
+                    _GET_UPSTREAM_SETTING(mp3metadata) ? "Icy-MetaData: 1\r\n" : "", auth_header);
+            header_ok = relay_send_request_tls(con, request) && relay_read_header_tls(con, header, sizeof(header));
+            free(request);
+        } else {
+            sock_write(streamsock, RELAY_REQUEST_FORMAT, mount, server_id, server,
+                    _GET_UPSTREAM_SETTING(mp3metadata) ? "Icy-MetaData: 1\r\n" : "", auth_header);
+            header_ok = util_read_header(con->sock, header, sizeof(header), READ_ENTIRE_HEADER) != 0;
+        }
+
+        if (!header_ok) {
             ICECAST_LOG_ERROR("Header read failed for %s (%s:%d%s)", relay->config->localmount, server, port, mount);
             break;
         }
@@ -321,16 +412,28 @@ static client_t *open_relay_connection (relay_t *relay, relay_config_upstream_t 
                     server, port, mount);
             break;
         }
-        if (strcmp(httpp_getvar (parser, HTTPP_VAR_ERROR_CODE), "302") == 0) {
+        if (relay_is_redirect(httpp_getvar(parser, HTTPP_VAR_ERROR_CODE))) {
             /* better retry the connection again but with different details */
             const char *uri, *mountpoint;
+            char *old_server = server;
+            int old_port = port;
+            bool old_tls = use_tls;
             int len;
 
             uri = httpp_getvar(parser, "location");
-            ICECAST_LOG_INFO("redirect received %s", uri);
-            if (strncmp(uri, "http://", 7) != 0)
+            if (!uri)
                 break;
-            uri += 7;
+            ICECAST_LOG_INFO("redirect received %s", uri);
+            if (strncmp(uri, "http://", 7) == 0) {
+                uri += 7;
+                use_tls = false;
+            } else if (strncmp(uri, "https://", 8) == 0) {
+                uri += 8;
+                use_tls = true;
+            } else {
+                ICECAST_LOG_ERROR("Can not follow redirect for relay %s", relay->config->localmount);
+                break;
+            }
             mountpoint = strchr(uri, '/');
             free(mount);
             if (mountpoint)
@@ -339,12 +442,15 @@ static client_t *open_relay_connection (relay_t *relay, relay_config_upstream_t 
                 mount = strdup("/");
 
             len = strcspn(uri, ":/");
-            port = 80;
+            port = use_tls ? 443 : 80;
             if (uri[len] == ':')
                 port = atoi(uri+len+1);
-            free(server);
             server = calloc(1, len+1);
-            strncpy(server, uri, len);
+            memcpy(server, uri, len);
+            /* A login that was sent over TLS is for that server only. */
+            if (old_tls && (!use_tls || port != old_port || strcasecmp(server, old_server) != 0))
+                auth_header[0] = 0;
+            free(old_server);
             connection_close(con);
             httpp_destroy(parser);
             con = NULL;
@@ -569,7 +675,7 @@ static void check_relay_stream (relay_t *relay)
 #define _EQ_ATTR(x) (_EQ_STR((new->x), (old->x)))
 static int relay_has_changed_upstream(const relay_config_upstream_t *new, const relay_config_upstream_t *old)
 {
-    if (new->mp3metadata != old->mp3metadata)
+    if (new->mp3metadata != old->mp3metadata || new->tls != old->tls)
         return 1;
 
     if (!_EQ_ATTR(server) || new->port != old->port)
@@ -578,10 +684,11 @@ static int relay_has_changed_upstream(const relay_config_upstream_t *new, const 
     if (!_EQ_ATTR(mount))
         return 1;
 
-/* NOTE: We currently do not consider this a relevant change. Why?
+    /* a relay with a corrected login must pick it up without a server restart */
     if (!_EQ_ATTR(username) || !_EQ_ATTR(password))
         return 1;
 
+/* NOTE: We currently do not consider this a relevant change. Why?
     if (!_EQ_ATTR(bind))
         return 1;
 */
@@ -747,7 +854,7 @@ static int update_from_master(ice_config_t *config)
         len = strlen(username) + strlen(password) + 2;
         authheader = malloc(len);
         snprintf(authheader, len, "%s:%s", username, password);
-        data = util_base64_encode(authheader, len);
+        data = util_base64_encode(authheader, strlen(authheader));
         sock_write(mastersock,
                 "GET /admin/streamlist.txt HTTP/1.0\r\n"
                 "Authorization: Basic %s\r\n"

@@ -177,10 +177,13 @@ func TestConfigEndpoints(t *testing.T) {
 	}
 	c.want(422, "POST", "/mounts", `{"path":"/x","maxListeners":"a"}`)
 	c.want(201, "POST", "/relays", `{"mount":"/r","url":"http://up.example:8000/x","password":"pw"}`)
-	for _, u := range []string{"ftp://a/b", "https://a/b", "http://u:p@a/b", "http:///x", "http://a/b?c=1", ""} {
+	for _, u := range []string{"ftp://a/b", "http://u:p@a/b", "http:///x", "http://a/b?c=1", ""} {
 		if out := c.want(422, "PUT", "/relays", `{"mount":"/r","url":"`+u+`"}`); field(out) != "url" {
 			t.Error(u, out)
 		}
+	}
+	if out := c.want(200, "PUT", "/relays", `{"mount":"/r","url":"https://up.example/x"}`); out["url"] != "https://up.example/x" {
+		t.Error(out)
 	}
 	if out := c.want(200, "PUT", "/relays", `{"mount":"/r","url":"http://up.example:8000/x","clearPassword":true}`); out["hasPassword"] != false {
 		t.Error("clearPassword")

@@ -528,6 +528,31 @@ void connection_uses_tls(connection_t *con)
 #endif
 }
 
+int connection_connect_tls(connection_t *con, const char *hostname, int timeout_ms)
+{
+#ifdef ICECAST_CAP_TLS
+    tls_ctx_t *ctx = tls_ctx_new_client();
+
+    if (!ctx)
+        return -1;
+
+    con->tls = tls_new(ctx);
+    tls_ctx_unref(ctx); /* con->tls holds its own reference */
+    if (!con->tls)
+        return -1;
+
+    con->tlsmode = ICECAST_TLSMODE_RFC2818;
+    con->read = connection_read_tls;
+    con->send = connection_send_tls;
+
+    sock_set_blocking(con->sock, 0);
+    return tls_connect(con->tls, con->sock, hostname, timeout_ms);
+#else
+    ICECAST_LOG_ERROR("Can not connect to %s: Icecast was built without TLS support", hostname);
+    return -1;
+#endif
+}
+
 ssize_t connection_send_bytes(connection_t *con, const void *buf, size_t len)
 {
     ssize_t ret = con->send(con, buf, len);

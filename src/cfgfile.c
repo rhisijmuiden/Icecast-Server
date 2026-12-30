@@ -2165,7 +2165,11 @@ static void _parse_relay_upstream(xmlDocPtr      doc,
             if (uri) {
                 xmlURIPtr parsed_uri = xmlParseURI((const char *)uri);
                 if (parsed_uri) {
-                    if (parsed_uri->scheme && strcmp(parsed_uri->scheme, "http") == 0) {
+                    bool is_https = parsed_uri->scheme && strcmp(parsed_uri->scheme, "https") == 0;
+
+                    if (is_https || (parsed_uri->scheme && strcmp(parsed_uri->scheme, "http") == 0)) {
+                        upstream->tls = is_https ? RELAY_TLS_ON : RELAY_TLS_OFF;
+
                         if (parsed_uri->server) {
                             if (upstream->server)
                                 xmlFree(upstream->server);
@@ -2174,6 +2178,8 @@ static void _parse_relay_upstream(xmlDocPtr      doc,
 
                         if (parsed_uri->port) {
                             upstream->port = parsed_uri->port;
+                        } else if (is_https) {
+                            upstream->port = 443;
                         }
 
                         if (parsed_uri->user) {
