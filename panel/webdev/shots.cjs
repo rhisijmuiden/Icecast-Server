@@ -182,8 +182,12 @@ async function flows(browser) {
 
   /* A backup that would start a program */
   await page.setInputFiles('input[type=file]', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ format: 'icecast-panel-backup', icecastXml: '<event type="exec"/>' })) });
-  await page.click('dialog .btn'); await page.waitForSelector('dialog >> text=starts a program'); await shot(page, 'import-exec'); await audit(page, 'import exec');
+  await page.fill('dialog [name=currentPassword]', 'wrong'); await page.click('dialog .btn'); await page.waitForSelector('dialog >> text=not the current administrator password');
+  await page.fill('dialog [name=currentPassword]', PASS); await page.click('dialog .btn'); await page.waitForSelector('dialog >> text=starts a program'); await shot(page, 'import-exec'); await audit(page, 'import exec');
   await page.keyboard.press('Escape');
+  await page.click('text=Download backup'); await page.fill('dialog [name=currentPassword]', PASS); await shot(page, 'export');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('dialog .btn')]);
+  expect(/^icecast-backup-\d{4}-\d\d-\d\d\.json$/.test(dl.suggestedFilename()), 'export downloads a file');
 
   /* Mail */
   await go(page, 'mail');

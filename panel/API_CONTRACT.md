@@ -48,9 +48,9 @@
 - `POST /mail/test` `{to}` -> 204 | 502 `smtp_failed` with `errorDetail`. `POST /mail/dkim` `{domain, selector}` -> `{dnsRecord}` generates and saves a new key.
 
 ## Backup
-- `GET /backups` -> `{items:[{id, at, reason}]}`: automatic copies of `icecast.xml` made before each change (last 30). `reason`: `mount-add`, `mount-edit`, `mount-delete`, `relay-add`, `relay-edit`, `relay-delete`, `password-admin`, `password-source`, `password-relay`, `admin-user`, `settings`, `restore`, `import`. `POST /backups/restore` `{id}` -> `{restartRequired}`.
+- `GET /backups` -> `{items:[{id, at, reason}]}`: automatic copies of `icecast.xml` made before each change (last 30). `reason`: `mount-add`, `mount-edit`, `mount-delete`, `relay-add`, `relay-edit`, `relay-delete`, `password-admin`, `password-source`, `password-relay`, `admin-user`, `settings`, `restore`, `import`. `POST /backups/restore` `{id, currentPassword}` -> `{restartRequired}`.
 - Restore and import answer `exec_event` and change nothing when the file starts a program (`<event type="exec">`, `<on-connect>`, `<on-disconnect>`) that the current `icecast.xml` does not start with the same trigger and options. Such an event can only be added on the server itself.
-- `GET /backup/export` -> `.json` download (configuration and panel settings, contains passwords). `POST /backup/import` the same JSON -> `{restartRequired}`. The paths of this machine are kept. An `invalid` answer has field `format`, `icecastXml`, `panel.channel` or a mail field.
+- `POST /backup/export` `{currentPassword}` -> `.json` download (configuration and panel settings, contains passwords). `POST /backup/import` the same JSON plus `currentPassword` -> `{restartRequired}`. The paths of this machine are kept. An `invalid` answer has field `format`, `icecastXml`, `panel.channel` or a mail field.
 
 ## Logs
 - `GET /logs?name=error|access&lines=200` -> `{lines:[string]}` (max 1000).

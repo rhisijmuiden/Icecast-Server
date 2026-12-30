@@ -125,7 +125,7 @@ func (s *Server) Handler(web fs.FS, reloadAssets bool) http.Handler {
 
 	auth("GET /api/backups", s.getBackups)
 	auth("POST /api/backups/restore", s.restoreBackup)
-	auth("GET /api/backup/export", s.exportBackup)
+	auth("POST /api/backup/export", s.exportBackup)
 	auth("POST /api/backup/import", s.importBackup)
 	auth("GET /api/logs", s.logs)
 

@@ -146,9 +146,12 @@ func becomeOwner(path string) error {
 	if os.Geteuid() != 0 {
 		return nil
 	}
-	st, err := os.Stat(path)
+	st, err := os.Lstat(path)
 	if err != nil {
 		return err
+	}
+	if !st.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a regular file", path)
 	}
 	owner := st.Sys().(*syscall.Stat_t)
 	if owner.Uid == 0 {

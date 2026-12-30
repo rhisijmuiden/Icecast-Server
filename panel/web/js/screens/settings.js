@@ -1,6 +1,6 @@
 import { h, clear } from '../dom.js';
 import { t, has, date, ago } from '../i18n.js';
-import { get, put, post, link } from '../api.js';
+import { get, put, post } from '../api.js';
 import { pill, field, check, form, confirm, section, empty, toast, note, invalid } from '../ui.js';
 import { restart } from '../app.js';
 
@@ -41,22 +41,29 @@ export default async function settings(root, { signal, app }) {
   const drawCopies = items => clear(list, items.length ? h('div', { class: 'items', role: 'list' }, items.map(b => h('div', { class: 'item copyitem', role: 'listitem' },
     h('div', null, h('b', null, date(b.at)), h('small', null, ago(b.at))), h('div', { class: 'mid' }, t('backup.before', { reason: has('reason.' + b.reason) ? t('reason.' + b.reason) : b.reason || t('unknown') })),
     h('div', { class: 'acts' }, pill(t('backup.restore'), async () => {
-      const ok = await confirm({ title: t('backup.restore_title', { date: date(b.at) }), body: t('backup.restore_body'), action: t('backup.restore'), run: async () => saved(await post('/backups/restore', { id: b.id })) });
+      const ok = await confirm({ title: t('backup.restore_title', { date: date(b.at) }), body: t('backup.restore_body'), action: t('backup.restore'), password: true, run: async currentPassword => saved(await post('/backups/restore', { id: b.id, currentPassword })) });
       if (ok) { await app.refreshSession(); app.redraw(); }
     }, { 'aria-label': t('backup.restore_name', { date: date(b.at) }) }))))) : empty(t('backup.none_title'), t('backup.none_body')));
   drawCopies(copies.items);
+  const download = async currentPassword => {
+    const data = await post('/backup/export', { currentPassword });
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    // h() refuses blob: addresses, and this one is ours.
+    Object.assign(document.createElement('a'), { href: url, download: `icecast-backup-${new Date().toLocaleDateString('sv')}.json` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
   const file = h('input', { type: 'file', accept: '.json,application/json', class: 'sr', tabindex: -1, 'aria-hidden': 'true', onchange: async () => {
     const chosen = file.files[0];
     file.value = '';
     if (!chosen) return;
     let data;
     try { data = JSON.parse(await chosen.text()); if (!data || typeof data !== 'object' || Array.isArray(data)) throw 0; } catch { toast(t('backup.bad_file'), 'bad'); return; }
-    const ok = await confirm({ title: t('backup.import_title', { file: chosen.name }), body: t('backup.import_body'), action: t('backup.import'), run: async () => { try { saved(await post('/backup/import', data)); } catch (e) { if (e.code === 'invalid') throw Object.assign(e, { field: undefined, code: 'bad_file' }); throw e; } } });
+    const ok = await confirm({ title: t('backup.import_title', { file: chosen.name }), body: t('backup.import_body'), action: t('backup.import'), password: true, run: async currentPassword => { try { saved(await post('/backup/import', { ...data, currentPassword })); } catch (e) { if (e.code === 'invalid' && e.field !== 'currentPassword') throw Object.assign(e, { field: undefined, code: 'bad_file' }); throw e; } } });
     if (ok) { await app.refreshSession(); app.redraw(); }
   } });
   root.append(el,
     section(t('restart.section'), again, h('p', { class: 'help' }, t('restart.section_help'))),
     section(t('backup.title'), null, h('p', { class: 'help' }, t('backup.help')),
-      h('div', { class: 'actions' }, h('a', { class: 'pill', href: link('/backup/export'), download: '' }, t('backup.export')), pill(t('backup.import'), () => file.click()), file), note('info', t('backup.warning'))),
+      h('div', { class: 'actions' }, pill(t('backup.export'), () => confirm({ title: t('backup.export'), body: t('backup.warning'), action: t('backup.export'), password: true, run: download })), pill(t('backup.import'), () => file.click()), file), note('info', t('backup.warning'))),
     section(t('backup.copies'), null, h('p', { class: 'help' }, t('backup.copies_help')), list));
 }

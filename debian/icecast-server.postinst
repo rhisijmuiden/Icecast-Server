@@ -30,7 +30,7 @@ if [ "$1" = configure ]; then
 				--template /usr/share/icecast/icecast.xml.template \
 				--hostname "$host" >"$tmp/out"
 		fi
-		install -o icecast-panel -g icecast -m 0640 "$tmp/icecast.xml" "$CONF"
+		install -T -o icecast-panel -g icecast -m 0640 "$tmp/icecast.xml" "$CONF"
 		password=$(sed -n 's/^admin-password: //p' "$tmp/out")
 		rm -rf "$tmp"
 	fi
