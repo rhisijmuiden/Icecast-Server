@@ -56,6 +56,8 @@
       });
     }
     function stop() { current = null; line.abort(); audio.pause(); audio.removeAttribute('src'); audio.load(); show(); }
+    // Paused from outside, such as a media key: a live stream has nothing to resume.
+    audio.addEventListener('pause', () => { if (current && audio.paused && !audio.ended && audio.hasAttribute('src')) stop(); });
     function play(mount) {
       if (current === mount) return stop();
       current = mount; msg.hidden = true; show();

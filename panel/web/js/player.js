@@ -18,6 +18,8 @@ audio.addEventListener('playing', () => mount && set('playing'));
 audio.addEventListener('waiting', () => mount && status !== 'error' && set('loading'));
 audio.addEventListener('ended', () => mount && set('ended'));
 audio.addEventListener('error', () => mount && set('error'));
+// Paused from outside, such as a media key: a live stream has nothing to resume.
+audio.addEventListener('pause', () => { if (mount && audio.paused && !audio.ended && audio.hasAttribute('src')) player.stop(); });
 
 export const player = {
   get path() { return mount?.path ?? null; },
@@ -30,7 +32,7 @@ export const player = {
     // Through the panel itself: browsers block http audio on a https page.
     line.abort();
     line = new AbortController();
-    playLive(audio, link('/listen?mount=' + q(m.path)) + '&_=' + Date.now(), line.signal).catch(e => { if (e.name !== 'AbortError' && mount?.path === m.path) set('error'); });
+    playLive(audio, link('/listen?mount=' + q(m.path)) + '&_=' + Date.now(), line.signal).catch(e => { if (e.name !== 'AbortError' && mount?.path === m.path) { line.abort(); set('error'); } });
     emit();
   },
   stop() {
