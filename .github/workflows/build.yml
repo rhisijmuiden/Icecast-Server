@@ -82,7 +82,7 @@ jobs:
         shell: bash
         run: |
           apt-get install -y ./dist/*.deb | tee /tmp/install.log
-          pw=$(sed -n 's/^ *Password: *//p' /tmp/install.log)
+          pw=$(tr -d '\r' </tmp/install.log | sed -n 's/^ *Password: *//p')
           mkdir -p /var/lib/icecast-panel && chown icecast-panel:icecast /var/lib/icecast-panel
           setpriv --reuid=icecast --regid=icecast --clear-groups icecast -c /etc/icecast-server/icecast.xml &
           setpriv --reuid=icecast-panel --regid=icecast --clear-groups icecast-panel serve &
@@ -106,7 +106,7 @@ jobs:
       - run: |
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ./dist/*.deb | tee /tmp/install.log
-          packaging/smoke-test.sh "$(sed -n 's/^ *Password: *//p' /tmp/install.log)"
+          packaging/smoke-test.sh "$(tr -d '\r' </tmp/install.log | sed -n 's/^ *Password: *//p')"
           systemctl is-active icecast-server icecast-panel icecast-panel-helper.path
           sudo apt-get purge -y icecast-server
           test ! -e /etc/icecast-server
