@@ -183,7 +183,7 @@ async function flows(browser) {
   expect(!await page.isVisible('.stage .note'), 'no warning for https');
   await page.waitForTimeout(200); await shot(page, 'website-card'); await audit(page, 'website card');
   await page.click('.sec .btn');
-  expect((await page.evaluate(() => navigator.clipboard.readText())) === '<iframe src="https://radio.example/ice/player.html?mount=%2Fnachtvorst.opus&amp;name=Nachtvorst&amp;layout=card&amp;theme=dark&amp;color=e8b400" title="Nachtvorst" width="100%" height="260" style="border:0;border-radius:12px;max-width:360px" loading="lazy"></iframe>', 'code for the website: ' + await page.inputValue('.code'));
+  expect((await page.evaluate(() => navigator.clipboard.readText())) === '<iframe src="https://radio.example/ice/player.html?mount=%2Fnachtvorst.opus&#38;name=Nachtvorst&#38;layout=card&#38;theme=dark&#38;color=e8b400" title="Nachtvorst" width="100%" height="260" style="border:0;border-radius:12px;max-width:360px" loading="lazy"></iframe>', 'code for the website: ' + await page.inputValue('.code'));
 
   /* Restart bar */
   await go(page, 'settings');

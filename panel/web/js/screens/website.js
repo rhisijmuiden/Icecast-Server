@@ -10,7 +10,7 @@ import { createPlayer } from '../website-player.js';
 const DEFAULT = new Set(['bar', 'light', 'en']);            // what player.html does without being told
 const SIZE = { bar: [480, 88], card: [360, 260] };
 const LOCAL = /^(localhost|.*\.(local|lan|home|internal)|127\..*|10\..*|192\.168\..*|169\.254\..*|172\.(1[6-9]|2\d|3[01])\..*|\[(::1|f[cde].*)\]|[^.:]+)$/i;
-const attr = s => s.replace(/\s+/g, ' ').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const attr = s => s.replace(/\s+/g, ' ').replace(/[&<>"[\]]/g, c => `&#${c.charCodeAt(0)};`);   // brackets: WordPress shortcodes
 
 /** The button colour of the house style in this theme. */
 function standardColor(theme) {

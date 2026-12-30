@@ -1,12 +1,13 @@
 /* Player for other websites. The same file runs in player.html and in the preview of the panel
    (panel/web/js/website-player.js), a test keeps both copies equal. Text from streams only goes in as text. */
 const TEXT = {
-  en: { play: 'Play {name}', stop: 'Stop {name}', idle: 'Press play to listen', loading: 'Connecting', playing: 'Live', retry: 'Connection lost, trying again', off: 'Not on air right now', error: 'This stream does not play in your browser', volume: 'Volume' },
-  nl: { play: '{name} afspelen', stop: '{name} stoppen', idle: 'Druk op afspelen om te luisteren', loading: 'Verbinden', playing: 'Live', retry: 'Verbinding weg, we proberen het opnieuw', off: 'Nu niet in de lucht', error: 'Deze stream speelt niet af in jouw browser', volume: 'Volume' },
+  en: { play: 'Play {name}', stop: 'Stop {name}', idle: 'Press play to listen', loading: 'Connecting', playing: 'Live', retry: 'Connection lost, trying again', off: 'Not on air right now', error: 'Playing does not work right now, try again later', volume: 'Volume' },
+  nl: { play: '{name} afspelen', stop: '{name} stoppen', idle: 'Druk op afspelen om te luisteren', loading: 'Verbinden', playing: 'Live', retry: 'Verbinding weg, we proberen het opnieuw', off: 'Nu niet in de lucht', error: 'Afspelen lukt nu niet, probeer het later opnieuw', volume: 'Volume' },
 };
 const SVG = 'http://www.w3.org/2000/svg', PLAY = 'M5 3l13 7-13 7z', STOP = 'M4 4h12v12H4z';
 const LAYERS = ['M-10 26C90 4 170 44 290 30S470-2 600 18 780 40 900 22 1090 2 1210 22V160H-10Z', 'M-10 70C110 54 190 92 320 78S520 46 650 66 850 96 960 74 1120 52 1210 68V160H-10Z', 'M-10 112C120 124 210 86 350 100S580 134 700 114 900 90 1000 108 1130 126 1210 106V160H-10Z'];
-const RETRY_MS = 5000, RETRIES = 24;
+const RETRY_MS = 5000,   // spread a little, so not every listener comes back in the same second
+  RETRIES = 24;
 
 const make = (tag, cls, props) => Object.assign(document.createElement(tag), { className: cls }, props);
 function svg(box, paths, cls) {
@@ -73,7 +74,7 @@ export function createPlayer(el, { name, src, onAir = async () => null, onState 
   async function lost() {
     if (!busy() || !audio.hasAttribute('src')) return;
     close();
-    if (heard && tries < RETRIES) { tries++; set('retry'); timer = setTimeout(open, RETRY_MS); return; }
+    if (heard && tries < RETRIES) { tries++; set('retry'); timer = setTimeout(open, RETRY_MS * (0.6 + Math.random())); return; }
     const mine = turn, refused = !heard;
     const live = await onAir().catch(() => null);
     if (mine === turn) stop(live === true && refused ? 'error' : 'off');
@@ -83,7 +84,7 @@ export function createPlayer(el, { name, src, onAir = async () => null, onState 
   audio.addEventListener('error', lost);
   audio.addEventListener('ended', lost);
   // Paused from outside, such as the lock screen of a phone: a live stream has nothing to resume.
-  audio.addEventListener('pause', () => { if (state === 'playing' && !audio.ended && audio.hasAttribute('src')) stop(); });
+  audio.addEventListener('pause', () => { if (busy() && audio.paused && !audio.ended && audio.hasAttribute('src')) stop(); });
   button.addEventListener('click', () => { turn++; if (busy()) stop(); else { set('loading'); open(); } });
   volume.addEventListener('input', () => { audio.volume = volume.value; });
   draw();

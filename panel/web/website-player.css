@@ -29,6 +29,6 @@
 .ep-ice{position:absolute;left:0;bottom:0;width:100%;height:104px;z-index:-1}
 .ep-ice path{fill:var(--ep-color,var(--melt));stroke:var(--panel);stroke-width:4}
 .ep-ice path:nth-child(2){fill:color-mix(in srgb,var(--ep-color,var(--melt)) 45%,var(--panel))}
-.ep-ice path:nth-child(3){fill:var(--bg)}
+.ep-ice path:nth-child(3){fill:var(--panel-2)}
 .ep-by{position:absolute;right:16px;bottom:9px;display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted)}
 .ep-by img{height:14px;width:auto;display:block}
