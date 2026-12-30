@@ -34,6 +34,7 @@ override_dh_auto_install:
 	dh_auto_install
 	install -D -m 0755 debian/icecast-panel debian/icecast-server/usr/bin/icecast-panel
 	install -D -m 0644 debian/icecast.xml.template debian/icecast-server/usr/share/icecast/icecast.xml.template
+	install -D -m 0644 debian/icecast-server.icecast-panel.default debian/icecast-server/etc/default/icecast-panel
 	rm -rf debian/icecast-server/usr/share/doc/icecast debian/icecast-server/usr/share/icecast/doc
 	rm -f debian/icecast-server/usr/share/doc/icecast-server/COPYING
 
