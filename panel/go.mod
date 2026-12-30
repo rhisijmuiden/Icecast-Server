@@ -1,6 +1,6 @@
 module github.com/rhisijmuiden/icecast-server/panel
 
-go 1.27
+go 1.27.5
 
 require (
 	github.com/beevik/etree v1.8.1
