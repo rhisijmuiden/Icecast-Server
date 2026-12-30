@@ -4,8 +4,8 @@
         <header>
             <nav id="main-nav" role="primary">
                 <a href="/admin/" id="branding">
-                    <img src="/assets/img/icecast.png" alt="Logo" />
-                    <h1>Icecast Server administration</h1>
+                    <img src="/assets/img/mark.svg" alt="" />
+                    <h1>Icecast</h1>
                 </a>
                 <ul>
                     <li class="adminlink"><a href="/admin/dashboard.xsl">Dashboard</a></li>

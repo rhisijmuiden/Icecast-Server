@@ -6,8 +6,10 @@
             <title><xsl:if test="$title"><xsl:value-of select="$title"/> — </xsl:if>Icecast Admin</title>
 
             <link rel="stylesheet" type="text/css" href="/assets/css/style.css" />
+            <link rel="icon" type="image/svg+xml" href="/assets/img/favicon.svg" />
+            <script src="/assets/js/public.js"></script>
 
-            <meta name="theme-color" content="#001826" />
+            <meta name="theme-color" content="#083D4A" />
             <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
             <meta name="description" content="Icecast Server status page" />
         </head>
