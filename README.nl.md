@@ -33,7 +33,7 @@ Het paneel maakt zelf een certificaat, dus je browser waarschuwt één keer. Had
 - **Wachtwoorden** wijzigen voor beheerder, bron en relay. Icecast gebruikt het nieuwe meteen en niemand valt weg.
 - **Relays** toevoegen, via http of https, en eerst testen.
 - **Mounts**, **mailmeldingen** via je eigen SMTP-server, **back-ups** van elke wijziging, **logboeken** en **updates** met keuze tussen productie en test.
-- **Een luisterpagina** met speler en live titels.
+- **Een luisterpagina** met speler, live titels en de laatst gedraaide titels.
 
 Wachtwoord vergeten? `sudo icecast-panel reset-password`
 

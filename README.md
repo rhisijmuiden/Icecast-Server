@@ -33,6 +33,8 @@ The panel makes its own certificate, so your browser warns you once. If you had 
 
 ![Statistics](docs/screenshots/statistics.png)
 
+![Titles that drew listeners](docs/screenshots/titles.png)
+
 **Passwords.** Change the administrator, source and relay password. Icecast uses the new one right away, nobody is disconnected.
 
 ![Passwords](docs/screenshots/passwords.png)
