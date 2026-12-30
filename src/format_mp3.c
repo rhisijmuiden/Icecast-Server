@@ -197,13 +197,21 @@ static void filter_shoutcast_metadata (source_t *source, char *metadata, unsigne
             p = calloc (1, len+1);
             if (p)
             {
+                const char *charset = source->format->charset;
+
                 memcpy (p, metadata+13, len);
+                /* Sources and relays send UTF-8 as well, without saying so. */
+                if (update_vc && xmlCheckUTF8((const xmlChar *)p))
+                    charset = NULL;
                 logging_playlist (source->mount, p, source->listeners);
                 event_emit_va("format-metadata-changed", EVENT_EXTRA_SOURCE, source, EVENT_EXTRA_LIST_END);
-                stats_event_conv (source->mount, "title", p, source->format->charset);
-                stats_event_conv (source->mount, "display-title", p, source->format->charset);
-                if (update_vc)
-                    format_set_vorbiscomment(source->format, MP3_METADATA_TITLE, p);
+                stats_event_conv (source->mount, "title", p, charset);
+                stats_event_conv (source->mount, "display-title", p, charset);
+                if (update_vc) {
+                    char *utf8 = charset ? util_conv_string (p, charset, "UTF-8") : NULL;
+                    format_set_vorbiscomment(source->format, MP3_METADATA_TITLE, utf8 ? utf8 : p);
+                    free (utf8);
+                }
                 yp_touch (source->mount);
                 free (p);
                 playlist_push_track(source->history, &source->format->vc);
@@ -258,9 +266,7 @@ static void mp3_set_title(source_t *source)
 {
     const char streamtitle[] = "StreamTitle='";
     const char streamurl[] = "StreamUrl='";
-    const char *in_url_artist = vorbis_comment_query(&source->format->vc, MP3_METADATA_ARTIST, 0);
-    const char *in_url_title = vorbis_comment_query(&source->format->vc, MP3_METADATA_TITLE, 0);
-    const char *in_url = vorbis_comment_query(&source->format->vc, MP3_METADATA_URL, 0);
+    const char *in_url_artist, *in_url_title, *in_url;
     char *url_artist = NULL;
     char *url_title = NULL;
     char *url = NULL;
@@ -273,6 +279,9 @@ static void mp3_set_title(source_t *source)
 
     /* make sure the url data does not disappear from under us */
     thread_mutex_lock (&source_mp3->url_lock);
+    in_url_artist = vorbis_comment_query(&source->format->vc, MP3_METADATA_ARTIST, 0);
+    in_url_title = vorbis_comment_query(&source->format->vc, MP3_METADATA_TITLE, 0);
+    in_url = vorbis_comment_query(&source->format->vc, MP3_METADATA_URL, 0);
 
     /* work out message length */
     if (in_url_artist) {
@@ -680,8 +689,11 @@ static refbuf_t *mp3_get_filter_meta(source_t *source)
             ICECAST_LOG_DEBUG("shoutcast metadata %.*s", 4080, meta->data+1);
             if (strncmp (meta->data+1, "StreamTitle=", 12) == 0)
             {
+                /* mp3_set_tag() may change the tags at the same time */
+                thread_mutex_lock (&source_mp3->url_lock);
                 filter_shoutcast_metadata (source, source_mp3->build_metadata,
                         source_mp3->build_metadata_len, true);
+                thread_mutex_unlock (&source_mp3->url_lock);
                 refbuf_release (source_mp3->metadata);
                 source_mp3->metadata = meta;
                 source_mp3->inline_url = strstr (meta->data+1, "StreamUrl='");

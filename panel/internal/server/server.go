@@ -100,6 +100,7 @@ func (s *Server) Handler(web fs.FS, reloadAssets bool) http.Handler {
 	auth("GET /api/overview", s.overview)
 	auth("GET /api/stats", s.stats)
 	auth("GET /api/stats.csv", s.statsCSV)
+	auth("GET /api/titles", s.titles)
 	auth("GET /api/listen", s.listen)
 	auth("GET /api/mounts/listeners", s.listeners)
 	auth("POST /api/mounts/kick-listener", s.kickListener)

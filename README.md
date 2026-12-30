@@ -29,9 +29,11 @@ The panel makes its own certificate, so your browser warns you once. If you had 
 
 ## What you get
 
-**Statistics.** Listeners per mount over a day, week, month or year, busiest hours, traffic and players. Only totals are kept, never the IP addresses of listeners.
+**Statistics.** Listeners per mount over a day, week, month or year, busiest hours, traffic and players, and which titles drew listeners. Only totals are kept, never the IP addresses of listeners.
 
 ![Statistics](docs/screenshots/statistics.png)
+
+![Titles that drew listeners](docs/screenshots/titles.png)
 
 **Passwords.** Change the administrator, source and relay password. Icecast uses the new one right away, nobody is disconnected.
 
@@ -41,7 +43,7 @@ The panel makes its own certificate, so your browser warns you once. If you had 
 
 ![Relays](docs/screenshots/relays.png)
 
-**A page for listeners.** With a player, live titles, light and dark, English and Dutch.
+**A page for listeners.** With a player, live titles, recently played titles, light and dark, English and Dutch.
 
 ![Listener page](docs/screenshots/listeners.png)
 
@@ -91,8 +93,10 @@ ICECAST_PANEL_TRUST_PROXY=1
 
 - Fixed CVE-2026-132177, a use of freed memory in MP3 metadata.
 - Fixed a lock that was never released after listing listeners. The next configuration reload then froze the server.
+- Fixed crashes that any visitor could cause by reading the public statistics while a title changed or a source left.
+- The title history has start times, skips repeats and reads titles in other encodings. `<max-history>` of a mount sets its length, 10 by default.
 
-Both have a test in `tests/regression`.
+The fixes have tests in `tests/regression`.
 
 ## Versions and branches
 

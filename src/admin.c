@@ -549,7 +549,7 @@ xmlDocPtr admin_build_sourcelist(const char *mount, client_t *client, admin_form
             acl_release(acl);
             config_release_config();
 
-            if (source->running) {
+            if (source->running && source->format) {
                 const source_flags_t flags = source->flags;
                 xmlNodePtr maintenancenode;
 
@@ -1445,7 +1445,7 @@ static void command_shoutcast_metadata(client_t *client,
         return;
     }
 
-    if (source->parser->req_type == httpp_req_put) {
+    if (source->parser && source->parser->req_type == httpp_req_put) {
         ICECAST_LOG_ERROR("Got legacy shoutcast-style metadata update command "
             "on source connected with PUT at mountpoint %s", source->mount);
     }
@@ -1687,7 +1687,7 @@ static void command_updatemetadata(client_t *client,
     node = admin_build_rootnode(doc, "icestats");
     srcnode = xmlNewChild(node, NULL, XMLSTR("source"), NULL);
     xmlSetProp(srcnode, XMLSTR("mount"), XMLSTR(source->mount));
-    if (source->running) {
+    if (source->running && source->format) {
         xmlNewTextChild(srcnode, NULL, XMLSTR("content-type"), XMLSTR(source->format->contenttype));
     }
     xmlDocSetRootElement(doc, node);

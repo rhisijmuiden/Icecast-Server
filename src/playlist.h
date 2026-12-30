@@ -25,7 +25,7 @@ int          playlist_set_max_tracks(playlist_t *playlist, ssize_t max_tracks);
 
 /* push a new track at the end of the playlist.
  * If the playlist is already at maximum size the oldest track
- * is automatically removed.
+ * is automatically removed. A track equal to the last one is ignored.
  */
 int          playlist_push_track(playlist_t *playlist, vorbis_comment *vc);
 
@@ -34,5 +34,11 @@ int          playlist_push_track(playlist_t *playlist, vorbis_comment *vc);
  * your own xmlDocPtr and attach it as root node.
  */
 xmlNodePtr   playlist_render_xspf(playlist_t *playlist);
+
+/* add all tags of the current track to node.
+ * Other threads must use this and not the vorbis_comment of the format
+ * plugin: the source thread frees that at any moment.
+ */
+void         playlist_render_tags(playlist_t *playlist, xmlNodePtr node);
 
 #endif

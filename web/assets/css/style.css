@@ -51,6 +51,15 @@ main{flex:1;width:100%}
 .links a:hover{background:var(--panel)}
 .count{text-align:right;font-size:24px;font-weight:700;letter-spacing:-.02em;line-height:1.1}
 .count small{font-weight:400;letter-spacing:0}
+.recent{grid-column:2/-1;margin-top:-6px;font-size:15px}
+.recent summary{display:inline-block;padding:4px 0;color:var(--melt);font-weight:600;font-size:14px;cursor:pointer;list-style:none}
+.recent summary::-webkit-details-marker{display:none}
+.recent summary::before{content:"";display:inline-block;width:6px;height:6px;margin:0 9px 2px 1px;border:solid;border-width:0 2px 2px 0;transform:rotate(-45deg)}
+.recent[open] summary::before{transform:rotate(45deg);margin-bottom:4px}
+.recent ol{list-style:none;margin:4px 0 6px;padding:0;columns:2 300px;column-gap:36px}
+.recent li{display:flex;gap:14px;padding:4px 0;break-inside:avoid}
+.recent time{flex:none;min-width:44px;color:var(--muted)}
+.recent span{overflow-wrap:anywhere}
 .empty{padding:80px 32px;text-align:center;background:var(--panel)}
 .empty p{color:var(--muted);margin:0 auto;max-width:52ch}
 
@@ -95,6 +104,7 @@ audio{width:100%}
   #main-nav,footer{padding-left:16px;padding-right:16px}
   .hero{padding:34px 16px 0}.layers{margin-top:24px;height:110px}
   .streams,.page{padding:26px 16px 8px}
+  .recent{grid-column:1/-1;margin-top:-4px}
   .stream{grid-template-columns:52px minmax(0,1fr) auto}.stream .now,.stream .links{display:none}
   .hero .meta{display:block;margin:6px 0 0}
 }

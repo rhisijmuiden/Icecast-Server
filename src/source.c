@@ -74,6 +74,9 @@
 
 mutex_t move_clients_mutex;
 
+/* DOCUMENT: default is max_tracks=10. */
+#define DEFAULT_MAX_HISTORY 10
+
 /* avl tree helper */
 static int _free_client(void *key);
 static void _parse_audio_info (source_t *source, const char *s);
@@ -113,7 +116,7 @@ source_t *source_reserve (const char *mount)
 
         src->client_tree = avl_tree_new(client_compare, NULL);
         src->pending_tree = avl_tree_new(client_compare, NULL);
-        src->history = playlist_new(10 /* DOCUMENT: default is max_tracks=10. */);
+        src->history = playlist_new(DEFAULT_MAX_HISTORY);
 
         /* make duplicates for strings or similar */
         src->mount = strdup(mount);
@@ -229,24 +232,35 @@ int source_compare_sources(void *arg, void *a, void *b)
 void source_clear_source (source_t *source)
 {
     int c;
+    client_t *source_client;
+    format_plugin_t *format;
+    playlist_t *history;
 
     ICECAST_LOG_DEBUG("clearing source %#H", source->mount);
 
-    avl_tree_wlock (source->pending_tree);
-    client_destroy(source->client);
+    /* The statistics and the admin interface read these while they hold the
+     * source tree for reading. So detach them first and free them after that. */
+    avl_tree_wlock (global.source_tree);
+    source_client = source->client;
+    format = source->format;
+    history = source->history;
     source->client = NULL;
     source->parser = NULL;
     source->con = NULL;
+    source->format = NULL;
+    source->history = playlist_new(DEFAULT_MAX_HISTORY); /* a relay uses this source again */
+    avl_tree_unlock (global.source_tree);
 
-    if (source->format) {
-        if (igloo_sp_unref(&(source->format->contenttype), igloo_instance) != igloo_ERROR_NONE) {
+    playlist_release(history);
+
+    avl_tree_wlock (source->pending_tree);
+    client_destroy(source_client);
+
+    if (format) {
+        if (igloo_sp_unref(&(format->contenttype), igloo_instance) != igloo_ERROR_NONE) {
             ICECAST_LOG_ERROR("Cannot unref content type for source %#H", source->mount);
         }
     }
-
-    /* log bytes read in access log */
-    if (source->client && source->format)
-        source->client->con->sent_bytes = source->format->read_bytes;
 
     if (source->dumpfile) {
         ICECAST_LOG_INFO("Closing dumpfile for %s", source->mount);
@@ -282,9 +296,8 @@ void source_clear_source (source_t *source)
                 avl_get_first(source->pending_tree)->key, _free_client);
     }
 
-    if (source->format && source->format->free_plugin)
-        source->format->free_plugin (source->format);
-    source->format = NULL;
+    if (format && format->free_plugin)
+        format->free_plugin (format);
 
     /* Lets clear out the source queue too */
     while (source->stream_data)
@@ -321,9 +334,6 @@ void source_clear_source (source_t *source)
     free(source->dumpfilename);
     source->dumpfilename = NULL;
 
-    playlist_release(source->history);
-    source->history = NULL;
-
     if (source->intro_file)
     {
         fclose (source->intro_file);
@@ -343,6 +353,7 @@ void source_free_source (source_t *source)
     avl_delete (global.source_tree, source, NULL);
     avl_tree_unlock (global.source_tree);
 
+    playlist_release(source->history);
     avl_tree_free(source->pending_tree, _free_client);
     avl_tree_free(source->client_tree, _free_client);
 

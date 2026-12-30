@@ -6,12 +6,13 @@ import { swatch, section, table, empty } from '../ui.js';
 import { strata, hourBars, shares, momentOf } from '../charts.js';
 import { assign, colorOf } from '../colors.js';
 import { layers, measured } from './overview.js';
+import { titles } from './titles.js';
 
 const RANGES = ['24h', '7d', '30d', '365d'];
 
 export default async function stats(root, { signal, every }) {
   let range = RANGES.includes(local.get('range')) ? local.get('range') : '24h';
-  const body = h('div', { class: 'statsbody' });
+  const body = h('div', { class: 'statsbody' }), best = titles(signal);
   const csv = h('a', { class: 'pill', download: '' }, t('stats.csv'));
   const pick = h('fieldset', { class: 'seg' }, h('legend', { class: 'sr' }, t('stats.range')), RANGES.map(r => h('label', null,
     h('input', { type: 'radio', name: 'range', value: r, checked: r === range, onchange: () => { range = r; local.set('range', r); load(true); } }), h('span', null, t('range.' + r)))));
@@ -22,7 +23,7 @@ export default async function stats(root, { signal, every }) {
     if (user) body.setAttribute('aria-busy', 'true');       // old picture stays, slightly faded
     try {
       const st = await get(`/stats?range=${asked}`, { signal });
-      if (asked === range) draw(st);
+      if (asked === range) { draw(st); best.show(range, st.topMounts || []); }
     } catch (e) {
       if (!user) throw e;
       if (e.name !== 'AbortError') clear(body, h('div', { class: 'sec' }, empty(t('load.failed'), e.text || '')));
@@ -64,6 +65,7 @@ export default async function stats(root, { signal, every }) {
         [t('stats.col_peak'), m => num(m.peak), 'r'], [t('stats.col_average'), m => num(m.average, m.average < 100 ? 1 : 0), 'r'],
         [t('stats.col_hours'), m => num(m.listenerHours), 'r'], [t('stats.col_traffic'), m => bytes(m.trafficBytes), 'r'],
       ], st.topMounts) : h('p', { class: 'help' }, t('stats.nothing'))),
+      best.el,
       section(t('stats.traffic_title'), null, h('p', { class: 'help' }, t('stats.traffic_help'))), h('div', { class: 'core flat' }, traffic));
     chart.update({ ...st, series: rows });
     traffic.update({ from: st.from, step: st.step, total: st.bandwidth, series: [{ name: t('stats.traffic_chart'), color: 'var(--melt)', values: st.bandwidth }] });

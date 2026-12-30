@@ -225,7 +225,8 @@ void acl_addref(acl_t * acl)
     if (!acl)
         return;
 
-    acl->refcount++;
+    /* clients on several threads share one ACL */
+    __atomic_add_fetch(&acl->refcount, 1, __ATOMIC_RELAXED);
 }
 
 void acl_release(acl_t * acl)
@@ -233,8 +234,7 @@ void acl_release(acl_t * acl)
     if (!acl)
         return;
 
-    acl->refcount--;
-    if (acl->refcount)
+    if (__atomic_sub_fetch(&acl->refcount, 1, __ATOMIC_ACQ_REL))
         return;
 
     config_clear_http_header(acl->http_headers);

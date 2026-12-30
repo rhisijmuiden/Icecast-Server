@@ -135,6 +135,10 @@ async function flows(browser) {
   await go(page, 'stats');
   expect(await page.isVisible('.player'), 'player stays on another screen');
   for (const r of ['7d', '30d', '365d']) { await page.check(`[value="${r}"]`, { force: true }); await page.waitForTimeout(300); await audit(page, 'stats ' + r); await shot(page, 'stats-' + r); }
+  await page.check('[value="average"]', { force: true }); await page.selectOption('.tfilters select', '/nachtvorst.opus'); await page.waitForTimeout(300);
+  expect((await page.locator('.rt').last().locator('tbody tr').allTextContents()).every(x => x.includes('Nachtvorst')), 'titles of one mount');
+  await page.selectOption('.tfilters select', ''); await page.click('text=Show all 16');
+  expect(await page.locator('.rt').last().locator('tbody tr').count() === 16, 'all titles');
   await page.click('.data summary');
   await page.waitForSelector('.scroll tbody tr');
   await page.focus('.strata'); await page.keyboard.press('ArrowLeft');
