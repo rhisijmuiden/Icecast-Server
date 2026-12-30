@@ -14,7 +14,7 @@ button,input,select{font:inherit;color:inherit}
 
 /* Header */
 body>header{background:var(--deep)}
-#main-nav{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap;padding:14px 32px}
+#main-nav{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap;padding:14px max(32px,(100% - 1176px)/2)}
 #main-nav #branding{display:flex;align-items:center;gap:10px;color:var(--on-deep);text-decoration:none}
 #main-nav #branding img{width:28px;height:28px}
 #main-nav h1{font-size:21px;font-weight:800;margin:0;letter-spacing:-.03em}
@@ -26,7 +26,7 @@ body>header{background:var(--deep)}
 
 /* Listener page */
 main{flex:1;width:100%}
-.hero{background:var(--deep);color:var(--on-deep);padding:56px 32px 0;overflow:hidden}
+.hero{background:var(--deep);color:var(--on-deep);padding:56px max(32px,(100% - 1176px)/2) 0;overflow:hidden}
 .hero h2{font-size:clamp(38px,7vw,76px);letter-spacing:-.045em;margin:14px 0 0;max-width:16ch;overflow-wrap:anywhere}
 .hero .title{color:var(--on-deep-muted);font-size:19px;margin:14px 0 26px;min-height:1.5em}
 .hero .meta{color:var(--on-deep-muted);margin-left:18px}
@@ -34,7 +34,7 @@ main{flex:1;width:100%}
 .live::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--flare)}
 .hero .live{color:var(--on-deep)}
 .listen{display:inline-flex;align-items:center;gap:12px;min-height:56px;padding:0 28px;border:0;border-radius:var(--r-pill);background:var(--on-deep);color:#083D4A;font-weight:700;font-size:17px;text-decoration:none;cursor:pointer}
-.layers{display:block;width:calc(100% + 64px);height:150px;margin:28px -32px 0}
+.layers{display:block;width:100vw;height:150px;margin:28px 0 0 calc(50% - 50vw)}
 .layers .l1{fill:#0B7285}.layers .l2{fill:#7FD3DE}.layers .l3{fill:var(--bg)}
 .layers path{stroke:var(--deep);stroke-width:5}
 .streams{padding:34px 32px 10px;max-width:1240px;margin:0 auto}
@@ -93,7 +93,7 @@ audio{width:100%}
 
 @media (max-width:760px){
   #main-nav,footer{padding-left:16px;padding-right:16px}
-  .hero{padding:34px 16px 0}.layers{width:calc(100% + 32px);margin:24px -16px 0;height:110px}
+  .hero{padding:34px 16px 0}.layers{margin-top:24px;height:110px}
   .streams,.page{padding:26px 16px 8px}
   .stream{grid-template-columns:52px minmax(0,1fr) auto}.stream .now,.stream .links{display:none}
   .hero .meta{display:block;margin:6px 0 0}

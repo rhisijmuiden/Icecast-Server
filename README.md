@@ -47,7 +47,11 @@ The panel makes its own certificate, so your browser warns you once. If you had 
 
 Also in the panel: mounts, mail alerts through your own SMTP server (TLS, modern sign-in methods, DKIM), backups of every change, logs, and updates with a choice between the production and the test version.
 
+![Info and updates](docs/screenshots/info.png)
+
 ![Dark theme](docs/screenshots/overview-dark.png)
+
+The screenshots show demo stations and demo listeners.
 
 ## Connect a source
 
