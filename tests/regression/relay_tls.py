@@ -84,6 +84,9 @@ def main():
     cfg = open(template).read()
     cfg = re.sub(r"<port>\d+</port>", f"<port>{port}</port>", cfg, count=1)
     cfg = re.sub(r"<logdir>.*?</logdir>", f"<logdir>{d}</logdir>", cfg)
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    cfg = re.sub(r"<webroot>.*?</webroot>", f"<webroot>{root}/web</webroot>", cfg)
+    cfg = re.sub(r"<adminroot>.*?</adminroot>", f"<adminroot>{root}/admin</adminroot>", cfg)
     cfg = re.sub(r"<sources>\d+</sources>", "<sources>20</sources>", cfg)
     cfg = cfg.replace("</icecast>", xml + "</icecast>")
     path = f"{d}/icecast.xml"
