@@ -1,0 +1,1 @@
+`libigloo-0.9.5.tar.gz` is the unmodified upstream release of libigloo (LGPL-2), the same file Debian ships as `libigloo_0.9.5.orig.tar.gz`. Debian 12 and 13 carry an older version than Icecast 2.5 needs, so the package links it in statically.

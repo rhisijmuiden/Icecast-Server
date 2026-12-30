@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch for restart and update requests from the Icecast panel
+
+[Path]
+PathExists=/var/lib/icecast-panel/request.json
+
+[Install]
+WantedBy=multi-user.target

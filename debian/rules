@@ -1,0 +1,55 @@
+#!/usr/bin/make -f
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+GO ?= go
+IGLOO := $(CURDIR)/debian/igloo
+VERSION := $(shell dpkg-parsechangelog -S Version)
+
+%:
+	dh $@
+
+override_dh_autoreconf:
+	./autogen.sh
+
+override_dh_autoreconf_clean:
+
+# libigloo is linked in statically: Debian 12 and 13 ship a version that is too old.
+$(IGLOO)/lib/libigloo.a:
+	rm -rf debian/igloo-src
+	mkdir -p debian/igloo-src
+	cd debian/vendor && sha256sum -c SHA256SUMS
+	tar -xzf debian/vendor/libigloo-0.9.5.tar.gz -C debian/igloo-src --strip-components=1
+	cd debian/igloo-src && ./configure --prefix=$(IGLOO) --libdir=$(IGLOO)/lib --disable-shared --enable-static --with-pic
+	$(MAKE) -C debian/igloo-src install
+
+override_dh_auto_configure: $(IGLOO)/lib/libigloo.a
+	PKG_CONFIG_PATH=$(IGLOO)/lib/pkgconfig dh_auto_configure -- --sysconfdir=/usr/share/icecast/examples --localstatedir=/var
+
+override_dh_auto_build:
+	dh_auto_build
+	cd panel && CGO_ENABLED=0 $(GO) build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o $(CURDIR)/debian/icecast-panel .
+
+override_dh_auto_test:
+
+override_dh_auto_install:
+	dh_auto_install
+	install -D -m 0755 debian/icecast-panel debian/icecast-server/usr/bin/icecast-panel
+	install -D -m 0644 debian/icecast.xml.template debian/icecast-server/usr/share/icecast/icecast.xml.template
+	rm -rf debian/icecast-server/usr/share/doc/icecast debian/icecast-server/usr/share/icecast/doc
+	rm -f debian/icecast-server/usr/share/doc/icecast-server/COPYING
+
+override_dh_strip:
+	dh_strip --no-automatic-dbgsym --exclude=icecast-panel
+
+override_dh_dwz:
+
+override_dh_installsystemd:
+	dh_installsystemd --name=icecast-server
+	dh_installsystemd --name=icecast-panel
+	dh_installsystemd --name=icecast-panel-helper --no-stop-on-upgrade icecast-panel-helper.path
+
+override_dh_installlogrotate:
+	dh_installlogrotate --name=icecast-server
+
+override_dh_clean:
+	dh_clean
+	rm -rf debian/igloo debian/igloo-src debian/icecast-panel

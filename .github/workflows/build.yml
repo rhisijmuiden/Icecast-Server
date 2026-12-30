@@ -1,0 +1,134 @@
+name: Build
+
+on:
+  push:
+    branches: [master, test]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      release: ${{ steps.v.outputs.release }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cat VERSION)
+          release=no
+          if [ "$GITHUB_REF" = refs/heads/test ] && [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            version="$version~test.$GITHUB_RUN_NUMBER"; release=test
+          elif [ "$GITHUB_REF" = refs/heads/master ] && [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            # A production release appears when VERSION changes.
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$version" >/dev/null 2>&1 || release=production
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+
+  panel:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: panel/go.mod
+          cache-dependency-path: panel/go.sum
+      - working-directory: panel
+        run: go vet ./... && go test ./...
+      - working-directory: panel
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  package:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:12", "debian:13", "ubuntu:24.04"]
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.image }}
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - run: apt-get update && apt-get install -y git ca-certificates curl dpkg-dev devscripts equivs python3
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: panel/go.mod
+          cache: false
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: mk-build-deps -i -r -t 'apt-get -y --no-install-recommends' debian/control
+      - run: packaging/build-deb.sh "$VERSION"
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+      - name: Regression tests
+        run: python3 tests/regression/regression.py "$PWD/debian/icecast-server/usr/bin/icecast" "$PWD/debian/icecast.xml.template"
+      - name: Install, start by hand and test
+        shell: bash
+        run: |
+          apt-get install -y ./dist/*.deb | tee /tmp/install.log
+          pw=$(sed -n 's/^ *Password: *//p' /tmp/install.log)
+          mkdir -p /var/lib/icecast-panel && chown icecast-panel:icecast /var/lib/icecast-panel
+          setpriv --reuid=icecast --regid=icecast --clear-groups icecast -c /etc/icecast-server/icecast.xml &
+          setpriv --reuid=icecast-panel --regid=icecast --clear-groups icecast-panel serve &
+          packaging/smoke-test.sh "$pw"
+      - run: echo "name=deb-$(basename dist/*.deb .deb)" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.name }}
+          path: dist/*.deb
+
+  systemd:
+    needs: package
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: deb-*_noble_amd64
+          merge-multiple: true
+          path: dist
+      - run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ./dist/*.deb | tee /tmp/install.log
+          packaging/smoke-test.sh "$(sed -n 's/^ *Password: *//p' /tmp/install.log)"
+          systemctl is-active icecast-server icecast-panel icecast-panel-helper.path
+          sudo apt-get purge -y icecast-server
+          test ! -e /etc/icecast-server
+
+  release:
+    needs: [version, panel, package, systemd]
+    if: needs.version.outputs.release != 'no'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: deb-*
+          merge-multiple: true
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+          CHANNEL: ${{ needs.version.outputs.release }}
+        run: |
+          python3 packaging/make-manifest.py dist "$VERSION" "$CHANNEL" "$GITHUB_SHA"
+          tag="v${VERSION//\~/-}"
+          args=(--target "$GITHUB_SHA" --title "$VERSION" --generate-notes)
+          [ "$CHANNEL" = production ] || args+=(--prerelease --latest=false)
+          gh release create "$tag" dist/*.deb dist/manifest.json dist/SHA256SUMS "${args[@]}"

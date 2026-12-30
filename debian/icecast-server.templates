@@ -1,0 +1,20 @@
+Template: icecast-server/hostname
+Type: string
+Default: localhost
+Description: Address of this server:
+ The name or IP address listeners use to reach this server, for example
+ stream.example.org. You can change it later in the panel.
+Description-nl.UTF-8: Adres van deze server:
+ De naam of het IP-adres waarmee luisteraars deze server bereiken, bijvoorbeeld
+ stream.voorbeeld.nl. Je kunt dit later wijzigen in het paneel.
+
+Template: icecast-server/admin-password
+Type: password
+Description: Administrator password:
+ You sign in to the panel as "admin" with this password. It needs at least 10
+ characters. Leave it empty to have a strong password made and shown at the end
+ of the installation.
+Description-nl.UTF-8: Wachtwoord van de beheerder:
+ Hiermee log je als "admin" in op het paneel. Gebruik minstens 10 tekens. Laat
+ het leeg om een sterk wachtwoord te laten maken; dat zie je aan het einde van
+ de installatie.

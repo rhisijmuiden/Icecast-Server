@@ -1,88 +1,106 @@
-Icecast 2 - README
----------------------------------------------------------------------
+<img src="branding/logo/favicon.svg" width="64" alt="">
 
-Icecast is a streaming media server which currently supports _WebM_ and
-_Ogg_ streaming including the _Opus_, _Vorbis_ and _Theora_ codecs.
-Also Icecast can handle other streams like MP3/AAC/NSV
-in legacy mode, but this is not officially supported.
+# Icecast Server
 
-It can be used to create an Internet radio station or a privately
-running jukebox and many things in between. It is very versatile in
-that new formats can be added relatively easily and supports open
-standards for communication and interaction.
+Icecast 2.5 with a modern admin panel, statistics that remember, a new page for your listeners and one Debian package that installs everything.
 
-Icecast is distributed under the GNU GPL, version 2. A copy of this
-license is included with this software in the COPYING file.
+[Nederlands](README.nl.md)
 
-The name of this software is spelled __"Icecast"__ with a leading capital 'I' but with a lower case 'c'. Any other spelling is _incorrect_.
+![Overview of the admin panel with live mounts and 24 hours of listeners](docs/screenshots/overview.png)
 
-Prerequisites
----------------------------------------------------------------------
-Icecast requires the following packages:
+## Install
 
--   [libxml2][1]
--   [libxslt][2]
--   [curl][3] (>= version 7.10 required)
--   [ogg/vorbis][4] (>= version 1.0 required)
--   [libigloo][5]
--   [librhash][6]
+On Debian 12, Debian 13 or Ubuntu 24.04 (Intel/AMD and ARM):
 
-__NOTE__: Icecast may be compiled without curl, however this will
-disable Stream Directory server interaction (YP) and URL based 
-authentication.
+```sh
+curl -fsSL https://raw.githubusercontent.com/rhisijmuiden/Icecast-Server/master/packaging/install.sh | sudo sh
+```
 
-A note about prerequisite packages
----------------------------------------------------------------------
-Most distributions have some sort of package management repository for
-pre-built packages (eg rpm, deb etc).  These setups often have a runtime
-package, which is usually installed for you by default, and enables you
-to run applications that depend on them.  However if you are building
-Icecast from source then the runtime system is not enough. You will also
-need a development package named something like libxslt-devel
+Or download the `.deb` for your system from [Releases](https://github.com/rhisijmuiden/Icecast-Server/releases) and run `sudo apt install ./icecast-server_*.deb`.
 
-Build/Install
----------------------------------------------------------------------
-To build Icecast on a Unix platform, perform the following steps:
+The installer shows the address of the panel and your password when it is done:
 
-Run
+| What | Address |
+| --- | --- |
+| Admin panel | `https://your-server:8008` |
+| Page for listeners | `http://your-server:8000` |
 
-    ./configure
-    make
-    make install  # as root
+The panel makes its own certificate, so your browser warns you once. If you had Debian's `icecast2` installed, its settings and passwords are copied and the old package is removed.
 
-This is the typical procedure if you download the tar file.
+## What you get
 
-If you retrive the code from Git, make sure to clone recursively:
+**Statistics.** Listeners per mount over a day, week, month or year, busiest hours, traffic and players. Only totals are kept, never the IP addresses of listeners.
 
-    git clone --recursive https://gitlab.xiph.org/xiph/icecast-server.git
+![Statistics](docs/screenshots/statistics.png)
 
-After that, create the configure script by running: `./autogen.sh`.
-Now you can just follow the steps mentioned above.
+**Passwords.** Change the administrator, source and relay password. Icecast uses the new one right away, nobody is disconnected.
 
-A sample config file will be placed in `/usr/local/etc` (on UNIX, 
-also depends on path PREFIX) or in the current working directory 
-(on Win32) and is called `icecast.xml`
+![Passwords](docs/screenshots/passwords.png)
 
-Documentation for Icecast is available in the doc directory, by 
-viewing `doc/index.html` in a browser. It's also installed to 
-`$PREFIX/share/doc/icecast/`. Online documentation can be found 
-on the [Icecast Website][7].
+**Relays.** Carry a stream from another Icecast server. Test the connection before you add it.
 
-If you have problems with setting up Icecast, please join the 
-[Icecast mailing list][8] and then email icecast@xiph.org.
-In case you have patches or want to discuss development issues,
-please join the [Icecast developer mailing list][9] and then
-email icecast-dev@xiph.org.
-Or come and see us on irc.libera.chat, channel [#icecast][10]
-(please be patient, people are not always at their computers).
+![Relays](docs/screenshots/relays.png)
 
-[1]: http://xmlsoft.org/downloads.html
-[2]: http://xmlsoft.org/XSLT/downloads.html
-[3]: http://curl.haxx.se/download.html
-[4]: http://www.vorbis.com/files
-[5]: https://icecast.org/download/
-[6]: http://rhash.sourceforge.net/
-[7]: http://icecast.org/docs/
-[8]: http://lists.xiph.org/mailman/listinfo/icecast
-[9]: http://lists.xiph.org/mailman/listinfo/icecast-dev
-[10]: https://kiwiirc.com/nextclient/#ircs://irc.libera.chat/#icecast
+**A page for listeners.** With a player, live titles, light and dark, English and Dutch.
+
+![Listener page](docs/screenshots/listeners.png)
+
+Also in the panel: mounts, mail alerts through your own SMTP server (TLS, modern sign-in methods, DKIM), backups of every change, logs, and updates with a choice between the production and the test version.
+
+![Dark theme](docs/screenshots/overview-dark.png)
+
+## Connect a source
+
+Use these settings in BUTT, Liquidsoap, Mixxx or another encoder:
+
+| Setting | Value |
+| --- | --- |
+| Server type | Icecast 2 |
+| Address and port | your server, `8000` |
+| User | `source` |
+| Password | the source password from the panel |
+| Mount | for example `/live.mp3` |
+
+## Forgot your password?
+
+```sh
+sudo icecast-panel reset-password
+```
+
+## Behind a reverse proxy
+
+Set these in `/etc/default/icecast-panel` and run `sudo systemctl restart icecast-panel`:
+
+```sh
+ICECAST_PANEL_LISTEN=127.0.0.1:8008
+ICECAST_PANEL_TLS=off
+ICECAST_PANEL_TRUST_PROXY=1
+```
+
+## Changes to Icecast itself
+
+- Fixed CVE-2026-132177, a use of freed memory in MP3 metadata.
+- Fixed a lock that was never released after listing listeners. The next configuration reload then froze the server.
+
+Both have a test in `tests/regression`.
+
+## Versions and branches
+
+`master` is production: a new number in `VERSION` makes a release. Every push to `test` makes a test version. In the panel, under Info and updates, you choose which of the two you follow.
+
+## Build it yourself
+
+```sh
+git clone --recursive https://github.com/rhisijmuiden/Icecast-Server
+cd Icecast-Server
+sudo apt build-dep ./
+packaging/build-deb.sh
+```
+
+You also need the Go version named in `panel/go.mod`. The panel lives in `panel/`, its API is described in [panel/API_CONTRACT.md](panel/API_CONTRACT.md) and the house style in [branding/](branding/README.md).
+
+## Licence and credits
+
+Icecast is made by the [Icecast team at Xiph.Org](https://icecast.org) and available under the GNU GPL version 2, and so is this edition. This is an independent fork, not an official Icecast release. The original readme is in [docs/icecast-upstream.md](docs/icecast-upstream.md).
+
+Powered by [RHIS](https://rhis.nl).
