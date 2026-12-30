@@ -14,11 +14,33 @@
         </xsl:choose>
     </xsl:template>
 
+    <xsl:template name="track">
+        <xsl:if test="*[local-name()='creator'] and *[local-name()='title']"><xsl:value-of select="*[local-name()='creator']" />, </xsl:if>
+        <xsl:value-of select="*[local-name()='title']" />
+    </xsl:template>
+
+    <!-- Icecast keeps the last ten tracks, the current one last -->
     <xsl:template name="now">
         <xsl:choose>
-            <xsl:when test="playlist/*[local-name()='trackList']/*[local-name()='track'][1]/*[local-name()='creator']"><xsl:value-of select="playlist/*[local-name()='trackList']/*[local-name()='track'][1]/*[local-name()='creator']" />, <xsl:value-of select="playlist/*[local-name()='trackList']/*[local-name()='track'][1]/*[local-name()='title']" /></xsl:when>
+            <xsl:when test="playlist/*[local-name()='trackList']/*[local-name()='track']"><xsl:for-each select="playlist/*[local-name()='trackList']/*[local-name()='track'][last()]"><xsl:call-template name="track" /></xsl:for-each></xsl:when>
             <xsl:otherwise><xsl:value-of select="display-title" /></xsl:otherwise>
         </xsl:choose>
+    </xsl:template>
+
+    <xsl:template name="recent">
+        <xsl:param name="open" />
+        <xsl:variable name="tracks" select="playlist/*[local-name()='trackList']/*[local-name()='track'][position() != last()][*[local-name()='title'] != '']" />
+        <details class="recent" data-recent="">
+            <xsl:if test="$open"><xsl:attribute name="open">open</xsl:attribute></xsl:if>
+            <xsl:if test="not($tracks)"><xsl:attribute name="hidden">hidden</xsl:attribute></xsl:if>
+            <summary data-t="Recently played">Recently played</summary>
+            <ol>
+                <xsl:for-each select="$tracks">
+                    <xsl:sort select="position()" data-type="number" order="descending" />
+                    <li><time data-at="{*[local-name()='started']}"></time><span><xsl:call-template name="track" /></span></li>
+                </xsl:for-each>
+            </ol>
+        </details>
     </xsl:template>
 
     <xsl:template name="word">
@@ -85,6 +107,7 @@
                                     <a href="{@mount}.xspf">XSPF</a>
                                 </div>
                                 <div class="count"><span data-listeners=""><xsl:value-of select="listeners" /></span><xsl:call-template name="word" /></div>
+                                <xsl:call-template name="recent"><xsl:with-param name="open" select="position() = 1" /></xsl:call-template>
                             </div>
                         </xsl:for-each>
                     </section>

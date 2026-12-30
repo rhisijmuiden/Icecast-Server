@@ -96,7 +96,6 @@ static stats_node_t *_find_node(avl_tree *tree, const char *name);
 static stats_source_t *_find_source(avl_tree *tree, const char *source);
 static void _free_event(stats_event_t *event);
 static stats_event_t *_get_event_from_queue(event_queue_t *queue);
-static void __add_metadata(xmlNodePtr node, const char *tag);
 
 
 /* simple helper function for creating an event */
@@ -894,7 +893,6 @@ static xmlNodePtr _dump_stats_to_doc (xmlNodePtr root, unsigned int flags, const
             xmlNodePtr metadata, history;
             source_t *source_real;
             mount_proxy *mountproxy;
-            int i;
 
             avl_node *avlnode2 = avl_get_first (source->stats_tree);
             xmlNodePtr xmlnode = xmlNewTextChild (root, NULL, XMLSTR("source"), NULL);
@@ -926,10 +924,7 @@ static xmlNodePtr _dump_stats_to_doc (xmlNodePtr root, unsigned int flags, const
                     xmlAddChild(xmlnode, history);
 
                 metadata = xmlNewTextChild(xmlnode, NULL, XMLSTR("metadata"), NULL);
-                if (source_real->format) {
-                    for (i = 0; i < source_real->format->vc.comments; i++)
-                        __add_metadata(metadata, source_real->format->vc.user_comments[i]);
-                }
+                playlist_render_tags(source_real->history, metadata);
 
                 if (source_real->running)
                     xmlNewTextChild(xmlnode, NULL, XMLSTR("content-type"), XMLSTR(source_real->format->contenttype));
@@ -1092,29 +1087,6 @@ void stats_transform_xslt(client_t *client)
 
     xmlFreeDoc(doc);
     free(xslpath);
-}
-
-static void __add_metadata(xmlNodePtr node, const char *tag) {
-    const char *value = strstr(tag, "=");
-    char *name = NULL;
-    size_t namelen = value - tag + 1;
-    size_t i;
-
-    if (!value)
-        return;
-
-    name = malloc(namelen);
-    if (!name)
-        return;
-
-    for (i = 0; i < (namelen - 1); i++)
-        name[i] = tolower(tag[i]);
-
-    name[namelen-1] = 0;
-
-    xmlNewTextChild(node, NULL, XMLSTR(name), XMLSTR(value+1));
-
-    free(name);
 }
 
 xmlDocPtr stats_get_xml(unsigned int flags, const char *show_mount, client_t *client)

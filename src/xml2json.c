@@ -640,7 +640,7 @@ static void render_node_legacystats(json_renderer_t *renderer, xmlDocPtr doc, xm
 static void render_node_xspf(json_renderer_t *renderer, xmlDocPtr doc, xmlNodePtr node, xmlNodePtr parent, struct xml2json_cache *cache)
 {
     const char * text_keys[] = {"title", "creator", "annotation", "info", "identifier", "image", "date", "license", "album", NULL};
-    const char * uint_keys[] = {"trackNum", "duration", NULL};
+    const char * uint_keys[] = {"trackNum", "duration", "started", NULL};
     int handled = 0;
 
     if (node->type == XML_ELEMENT_NODE) {
