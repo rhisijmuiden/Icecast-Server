@@ -781,25 +781,12 @@ static int format_mp3_create_client_data(source_t *source, client_t *client)
 }
 
 
-/* Copy len bytes at offset from this buffer and the ones after it. Returns false if the queue ends before that. */
-static bool queue_peek(const refbuf_t *refbuf, size_t offset, unsigned char *out, size_t len)
-{
-    while (len)
-    {
-        while (refbuf && offset >= refbuf->len)
-        {
-            offset -= refbuf->len;
-            refbuf = refbuf->next;
-        }
-        if (refbuf == NULL)
-            return false;
-        *out++ = (unsigned char)refbuf->data[offset++];
-        len--;
-    }
-    return true;
-}
-
 #define FRAME_HEADER_SIZE 6
+#define FRAME_MAX_SIZE 8191
+/* room for a start anywhere in the longest frame, and the two frames and the header after it */
+#define ALIGN_WINDOW (3 * FRAME_MAX_SIZE + FRAME_HEADER_SIZE)
+/* a source can make very small buffers, so limit how many of them a new client may cost */
+#define ALIGN_MAX_BUFFERS 256
 
 /* Length in bytes of the MPEG audio (layer I, II, III) or ADTS AAC frame with this header, 0 if it is no header.
  * key gets the parts that stay the same from frame to frame.
@@ -851,23 +838,35 @@ static size_t frame_length(const unsigned char h[FRAME_HEADER_SIZE], unsigned in
  */
 static void mp3_align_client(client_t *client)
 {
-    refbuf_t *refbuf = client->refbuf;
-    size_t start;
+    refbuf_t *refbuf;
+    unsigned char *window = malloc(ALIGN_WINDOW);
+    size_t filled = 0, start;
+    int buffers = 0;
 
-    for (start = 0; start < 8192; start++) /* the longest frame is 8191 bytes */
+    if (window == NULL)
+        return;
+
+    for (refbuf = client->refbuf; refbuf && filled < ALIGN_WINDOW && buffers < ALIGN_MAX_BUFFERS; refbuf = refbuf->next)
     {
-        unsigned char header[FRAME_HEADER_SIZE];
+        size_t len = refbuf->len;
+
+        if (len > ALIGN_WINDOW - filled)
+            len = ALIGN_WINDOW - filled;
+        memcpy(window + filled, refbuf->data, len);
+        filled += len;
+        buffers++;
+    }
+
+    for (start = 0; start < FRAME_MAX_SIZE && start < filled; start++)
+    {
         unsigned int key = 0, first_key = 0;
         size_t offset = start;
         int frames;
 
-        for (frames = 0; frames < 3; frames++)
+        for (frames = 0; frames < 3 && offset + FRAME_HEADER_SIZE <= filled; frames++)
         {
-            size_t length;
+            size_t length = frame_length(window + offset, &key);
 
-            if (!queue_peek(refbuf, offset, header, sizeof(header)))
-                break;
-            length = frame_length(header, &key);
             if (length == 0 || (frames && key != first_key))
                 break;
             first_key = key;
@@ -876,6 +875,7 @@ static void mp3_align_client(client_t *client)
         if (frames < 3)
             continue;
 
+        refbuf = client->refbuf;
         while (start >= refbuf->len)
         {
             start -= refbuf->len;
@@ -884,8 +884,9 @@ static void mp3_align_client(client_t *client)
         if (refbuf != client->refbuf)
             client_set_queue(client, refbuf);
         client->pos = start;
-        return;
+        break;
     }
+    free(window);
 }
 
 
