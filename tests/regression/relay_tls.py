@@ -122,7 +122,9 @@ def main():
         if p.poll() is None:
             p.terminate()
         try:
+            started = time.time()
             p.wait(10)
+            print(f"stopped in {time.time() - started:.1f} s")
         except subprocess.TimeoutExpired:
             failed.append("server did not stop")
             p.kill()

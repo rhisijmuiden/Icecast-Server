@@ -102,6 +102,8 @@ func (s *Server) applyMail(in mailView, st *state.Settings) error {
 	password := m.Password
 	if in.Password != "" {
 		password = s.State.Seal(in.Password)
+	} else if password != "" && in.Username != "" && in.Auth != "none" && m.Host != "" && !strings.EqualFold(in.Host, m.Host) {
+		return errPasswordAgain
 	}
 	if in.Security == "none" && in.Auth != "none" && in.Username != "" && !mailer.IsLoopback(in.Host) {
 		return apiError{status: 422, Code: "invalid", Field: "security", Detail: "credentials_need_encryption"}

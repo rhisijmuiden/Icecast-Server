@@ -58,6 +58,9 @@ type apiError struct {
 
 func (e apiError) Error() string { return e.Code + " " + e.Field + " " + e.Detail }
 
+// errPasswordAgain: a stored password only goes to the server it was entered for.
+var errPasswordAgain = apiError{status: 422, Code: "password_again", Field: "password"}
+
 func invalid(field string) error { return apiError{status: 422, Code: "invalid", Field: field} }
 
 var (

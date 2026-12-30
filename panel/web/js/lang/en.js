@@ -70,6 +70,7 @@ export default {
   'err.internal': 'Something went wrong on the server. The error log says more.',
   'err.detail': 'The server says: {detail}',
 
+  'err.password_again': 'This is a different server. Enter the password again.',
   'invalid.path': 'Start with / and use only letters, digits, dots, dashes and underscores. /admin and /api are reserved.',
   'invalid.mount': 'Start with / and use only letters, digits, dots, dashes and underscores. For example /live.mp3',
   'invalid.url': 'Enter a full address that starts with http:// or https://',

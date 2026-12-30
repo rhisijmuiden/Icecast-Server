@@ -182,11 +182,16 @@ func TestConfigEndpoints(t *testing.T) {
 			t.Error(u, out)
 		}
 	}
-	if out := c.want(200, "PUT", "/relays", `{"mount":"/r","url":"https://up.example/x"}`); out["url"] != "https://up.example/x" {
+	if out := c.want(200, "PUT", "/relays", `{"mount":"/r","url":"https://up.example/x","password":"pw"}`); out["url"] != "https://up.example/x" {
 		t.Error(out)
 	}
 	if out := c.want(200, "PUT", "/relays", `{"mount":"/r","url":"http://up.example:8000/x","clearPassword":true}`); out["hasPassword"] != false {
 		t.Error("clearPassword")
+	}
+	c.want(200, "PUT", "/relays", `{"mount":"/r","url":"http://up.example:8000/x","password":"pw"}`)
+	c.want(200, "PUT", "/relays", `{"mount":"/r","url":"http://up.example:8000/y"}`)
+	if out := c.want(422, "PUT", "/relays", `{"mount":"/r","url":"http://evil.example/x"}`); field(out) != "password" {
+		t.Error("a stored password went to another server", out)
 	}
 	c.want(204, "DELETE", "/relays?mount=/r", "")
 	c.want(422, "PUT", "/settings", `{"hostname":"x y"}`)
@@ -208,6 +213,9 @@ func TestConfigEndpoints(t *testing.T) {
 	c.want(200, "PUT", "/mail", `{"host":"mail.example","username":"u","password":"mailsecret","fromAddress":"a@b.nl","lang":"nl"}`)
 	if out := c.want(200, "GET", "/mail", ""); out["hasPassword"] != true || out["password"] != nil || out["lang"] != "nl" {
 		t.Error(out)
+	}
+	if out := c.want(422, "PUT", "/mail", `{"host":"evil.example"}`); field(out) != "password" {
+		t.Error("a stored password went to another server", out)
 	}
 	saved, _ := os.ReadFile(filepath.Join(s.StateDir, "settings.json"))
 	if strings.Contains(string(saved), "mailsecret") {
@@ -362,5 +370,24 @@ func TestImportCannotAddPrograms(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(path); string(data) != clean {
 		t.Error("a refused restore changed icecast.xml")
+	}
+}
+
+func TestRelayTestDropsLoginOnDowngrade(t *testing.T) {
+	check := relayClient().CheckRedirect
+	request := func(u string) *http.Request {
+		r, _ := http.NewRequest("GET", u, nil)
+		r.Header.Set("Authorization", "Basic x")
+		return r
+	}
+	first, second := request("https://a.example/1"), request("http://a.example/2")
+	for _, via := range [][]*http.Request{{first}, {first, second}} {
+		next := request("http://a.example/3")
+		if err := check(next, via); err != nil || next.Header.Get("Authorization") != "" {
+			t.Error("login sent without encryption", len(via), err)
+		}
+	}
+	if next := request("https://a.example/3"); check(next, []*http.Request{first}) != nil || next.Header.Get("Authorization") == "" {
+		t.Error("login lost")
 	}
 }

@@ -7,7 +7,7 @@
 - Session: cookie `icp_session` (HttpOnly, SameSite=Strict, Secure on TLS). Login uses the Icecast admin user and password from `icecast.xml`.
 - Every non-GET request needs header `X-Panel: 1` (CSRF guard) or gets 403 `csrf`.
 - Errors: HTTP 4xx/5xx with `{"error":{"code":"<code>","field":"<optional field name>"}}`. The frontend translates `code`; the backend never sends prose. `error.errorDetail` may add a technical string (for connection tests), `error.retryAfter` the seconds to wait.
-- Codes: `unauthorized` 401, `rate_limited` 429 (+`retryAfter`), `csrf` 403, `invalid` 422 (+`field`), `exec_event` 422, `not_found` 404, `exists` 409, `icecast_down` 502, `connect_failed` 502, `smtp_failed` 502, `busy` 409, `not_audio` 415 (`/listen`), `internal` 500.
+- Codes: `unauthorized` 401, `rate_limited` 429 (+`retryAfter`), `csrf` 403, `invalid` 422 (+`field`), `exec_event` 422, `not_found` 404, `exists` 409, `icecast_down` 502, `connect_failed` 502, `smtp_failed` 502, `busy` 409, `password_again` 422 (field `password`: a stored mail or relay password is not kept when the server changes), `not_audio` 415 (`/listen`), `internal` 500.
 - Passwords are never returned. Fields named `hasPassword` say whether one is set. On write, an absent or empty password means "keep".
 - `restartRequired: true` in a write response: the change is saved but needs a server restart. All other writes are reloaded immediately. The panel remembers this until Icecast has a new start time; `GET /session` and `GET /overview` return the remembered `restartRequired`.
 
