@@ -62,6 +62,7 @@ static refbuf_t *mp3_get_no_meta (source_t *source);
 
 static int  format_mp3_create_client_data (source_t *source, client_t *client);
 static void free_mp3_client_data (client_t *client);
+static void mp3_align_client(client_t *client);
 static int format_mp3_write_buf_to_client(client_t *client);
 static void write_mp3_to_file (source_t *source, refbuf_t *refbuf);
 static void mp3_set_tag (format_plugin_t *plugin, const char *tag, const char *in_value, const char *charset);
@@ -91,6 +92,7 @@ int format_mp3_get_plugin(source_t *source)
     plugin->write_buf_to_client = format_mp3_write_buf_to_client;
     plugin->write_buf_to_file = write_mp3_to_file;
     plugin->create_client_data = format_mp3_create_client_data;
+    plugin->align_client = mp3_align_client;
     plugin->free_plugin = format_mp3_free_plugin;
     plugin->set_tag = mp3_set_tag;
     plugin->apply_settings = format_mp3_apply_settings;
@@ -776,6 +778,114 @@ static int format_mp3_create_client_data(source_t *source, client_t *client)
     client->refbuf->len = 4096 - remaining;
 
     return 0;
+}
+
+
+/* Copy len bytes at offset from this buffer and the ones after it. Returns false if the queue ends before that. */
+static bool queue_peek(const refbuf_t *refbuf, size_t offset, unsigned char *out, size_t len)
+{
+    while (len)
+    {
+        while (refbuf && offset >= refbuf->len)
+        {
+            offset -= refbuf->len;
+            refbuf = refbuf->next;
+        }
+        if (refbuf == NULL)
+            return false;
+        *out++ = (unsigned char)refbuf->data[offset++];
+        len--;
+    }
+    return true;
+}
+
+#define FRAME_HEADER_SIZE 6
+
+/* Length in bytes of the MPEG audio (layer I, II, III) or ADTS AAC frame with this header, 0 if it is no header.
+ * key gets the parts that stay the same from frame to frame.
+ */
+static size_t frame_length(const unsigned char h[FRAME_HEADER_SIZE], unsigned int *key)
+{
+    static const unsigned short bitrates[5][16] = { /* kbit/s */
+        {0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 0}, /* MPEG 1 layer I */
+        {0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 0},    /* MPEG 1 layer II */
+        {0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0},     /* MPEG 1 layer III */
+        {0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256, 0},    /* MPEG 2 layer I */
+        {0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0}          /* MPEG 2 layer II and III */
+    };
+    static const unsigned short samplerates[3] = {44100, 48000, 32000};
+    unsigned int version, layer, bitrate, samplerate, padding;
+
+    if (h[0] != 0xFF || (h[1] & 0xE0) != 0xE0)
+        return 0;
+
+    layer = 4 - ((h[1] >> 1) & 3);
+    if (layer == 4) /* ADTS */
+    {
+        size_t length = ((h[3] & 0x03) << 11) | (h[4] << 3) | (h[5] >> 5);
+
+        if ((h[1] & 0xF0) != 0xF0 || ((h[2] >> 2) & 0x0F) > 12 || length < 7)
+            return 0;
+        *key = (h[1] << 8) | (h[2] & 0xFC);
+        return length;
+    }
+
+    version = (h[1] >> 3) & 3; /* 3: MPEG 1, 2: MPEG 2, 0: MPEG 2.5 */
+    if (version == 1 || ((h[2] >> 2) & 3) == 3)
+        return 0;
+    samplerate = samplerates[(h[2] >> 2) & 3] >> (version == 3 ? 0 : version == 2 ? 1 : 2);
+    bitrate = bitrates[version == 3 ? layer - 1 : layer == 1 ? 3 : 4][h[2] >> 4] * 1000;
+    if (bitrate == 0)
+        return 0;
+    padding = (h[2] >> 1) & 1;
+    *key = (h[1] << 8) | (h[2] & 0x0C);
+
+    if (layer == 1)
+        return (12 * bitrate / samplerate + padding) * 4;
+    return (layer == 3 && version != 3 ? 72 : 144) * bitrate / samplerate + padding;
+}
+
+/* Let a new client start on the first byte of a frame. Browsers recognise such a stream at once. When it starts
+ * halfway through a frame they first collect 128 KiB, which takes seconds and much longer if the source is slow.
+ * Without three frames in a row the client stays where it is.
+ */
+static void mp3_align_client(client_t *client)
+{
+    refbuf_t *refbuf = client->refbuf;
+    size_t start;
+
+    for (start = 0; start < 8192; start++) /* the longest frame is 8191 bytes */
+    {
+        unsigned char header[FRAME_HEADER_SIZE];
+        unsigned int key = 0, first_key = 0;
+        size_t offset = start;
+        int frames;
+
+        for (frames = 0; frames < 3; frames++)
+        {
+            size_t length;
+
+            if (!queue_peek(refbuf, offset, header, sizeof(header)))
+                break;
+            length = frame_length(header, &key);
+            if (length == 0 || (frames && key != first_key))
+                break;
+            first_key = key;
+            offset += length;
+        }
+        if (frames < 3)
+            continue;
+
+        while (start >= refbuf->len)
+        {
+            start -= refbuf->len;
+            refbuf = refbuf->next;
+        }
+        if (refbuf != client->refbuf)
+            client_set_queue(client, refbuf);
+        client->pos = start;
+        return;
+    }
 }
 
 

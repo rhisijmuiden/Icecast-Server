@@ -148,6 +148,8 @@ static void find_client_start(source_t *source, client_t *client)
             client->check_buffer = format_advance_queue;
             client->write_to_client = source->format->write_buf_to_client;
             client->intro_offset = -1;
+            if (source->format->align_client)
+                source->format->align_client(client);
             break;
         }
         refbuf = refbuf->next;
