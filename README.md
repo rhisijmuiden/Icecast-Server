@@ -96,6 +96,7 @@ ICECAST_PANEL_TRUST_PROXY=1
 - Fixed crashes that any visitor could cause by reading the public statistics while a title changed or a source left.
 - The title history has start times, skips repeats and reads titles in other encodings. `<max-history>` of a mount sets its length, 10 by default.
 - New listeners of MP3 and AAC streams start on a whole audio frame, so browsers play within a second instead of first collecting 128 KiB.
+- The players on the listener page, on your website and in the panel hand MP3 and AAC to the browser themselves. Edge otherwise waits about a minute of sound before a live MP3 plays.
 
 The fixes have tests in `tests/regression`.
 

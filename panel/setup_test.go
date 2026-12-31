@@ -59,8 +59,9 @@ func TestInitKeepsExistingFile(t *testing.T) {
 // The preview in the panel must be the player that visitors get.
 func TestWebsitePlayerCopies(t *testing.T) {
 	for public, own := range map[string]string{
-		"../web/assets/js/player.js":   "web/js/website-player.js",
-		"../web/assets/css/player.css": "web/website-player.css",
+		"../web/assets/js/player.js":     "web/js/website-player.js",
+		"../web/assets/js/live-audio.js": "web/js/live-audio.js",
+		"../web/assets/css/player.css":   "web/website-player.css",
 	} {
 		a, errA := os.ReadFile(public)
 		b, errB := os.ReadFile(own)

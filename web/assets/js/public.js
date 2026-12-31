@@ -42,7 +42,10 @@
 
     /* One player for the page. Removing src on stop closes the connection, so nobody counts as a listener after stopping. */
     const audio = new Audio();
-    let current = null;
+    let current = null, line = new AbortController();
+    /* Loaded ahead, because the sound has to start straight from the click. */
+    let playLive = (a, url) => { a.src = url; return a.play(); };
+    import('./live-audio.js').then(m => { playLive = m.playLive; }, () => { /* the plain way works too */ });
     const msg = document.getElementById('message');
     function show() {
       $$('[data-mount]').forEach(e => {
@@ -52,11 +55,14 @@
         if (label) { label.dataset.t = on ? 'Stop' : 'Listen now'; label.textContent = t(label.dataset.t); }
       });
     }
-    function stop() { current = null; audio.pause(); audio.removeAttribute('src'); audio.load(); show(); }
+    function stop() { current = null; line.abort(); audio.pause(); audio.removeAttribute('src'); audio.load(); show(); }
+    // Paused from outside, such as a media key: a live stream has nothing to resume.
+    audio.addEventListener('pause', () => { if (current && audio.paused && !audio.ended && audio.hasAttribute('src')) stop(); });
     function play(mount) {
       if (current === mount) return stop();
-      current = mount; msg.hidden = true; audio.src = mount; show();
-      audio.play().catch(e => {
+      current = mount; msg.hidden = true; show();
+      line.abort(); line = new AbortController();
+      playLive(audio, mount, line.signal).catch(e => {
         if (current !== mount || e.name === 'AbortError') return;
         stop(); msg.dataset.t = 'Could not play this stream. Try the direct link.'; msg.textContent = t(msg.dataset.t); msg.hidden = false;
       });

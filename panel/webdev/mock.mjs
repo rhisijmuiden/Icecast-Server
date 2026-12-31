@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const PORT = Number(process.argv[2] || process.env.PORT || 8099);
 const HOST = 'stream.voorbeeld.nl';
-const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' http: https:";
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' http: https: blob:";
 const now = () => Math.floor(Date.now() / 1000);
 const EVIL = '<img src=x onerror="window.__xss=1"><script>window.__xss=1</script>';
 
