@@ -74,7 +74,7 @@ typedef struct {
     unsigned int since_meta_block;
     int in_metadata;
     refbuf_t *associated;       /* block sent last, only for comparing: it may be gone */
-    refbuf_t *unsent;           /* own copy of the rest of a block that was sent partly */
+    refbuf_t *unsent;           /* own copy of the block that is being sent */
     unsigned int unsent_offset;
 } mp3_client_data;
 
@@ -384,59 +384,51 @@ static int send_stream_metadata (client_t *client, refbuf_t *associated)
 {
     static const char no_title[] = "\001StreamTitle='';";
     int ret;
-    const char *metadata;
-    unsigned int meta_len;
+    unsigned int len;
     mp3_client_data *client_mp3 = client->format_data;
 
-    if (client_mp3->unsent)
+    if (client_mp3->unsent == NULL)
     {
-        /* Finish the block that was started. By now the client may be at a
-         * buffer with another title, or at another source. */
-        metadata = client_mp3->unsent->data + client_mp3->unsent_offset;
-        meta_len = client_mp3->unsent->len - client_mp3->unsent_offset;
-    }
-    else
-    {
+        const char *metadata = no_title;
+
+        len = sizeof(no_title);
         /* If there is a change in metadata then send it else
          * send a single zero value byte in its place
          */
         if (associated && associated != client_mp3->associated)
         {
             metadata = associated->data;
-            meta_len = associated->len;
+            len = associated->len;
         }
         else if (associated)
         {
             metadata = "\0";
-            meta_len = 1;
-        }
-        else
-        {
-            metadata = no_title;
-            meta_len = sizeof(no_title);
+            len = 1;
         }
         client_mp3->associated = associated;
+
+        /* The client gets its own copy. Before all of it is sent the client may
+         * be at a buffer with another title, or at another source. It is made
+         * before the first try, as TLS wants to see the same address again. */
+        client_mp3->unsent = refbuf_new(len);
+        client_mp3->unsent_offset = 0;
+        memcpy(client_mp3->unsent->data, metadata, len);
     }
-    ret = client_send_bytes(client, metadata, meta_len);
+
+    len = client_mp3->unsent->len - client_mp3->unsent_offset;
+    ret = client_send_bytes(client, client_mp3->unsent->data + client_mp3->unsent_offset, len);
     if (ret < 0)
         ret = 0;
+    client_mp3->unsent_offset += ret;
+    client_mp3->in_metadata = 1;
 
-    if ((unsigned int)ret == meta_len)
+    if (client_mp3->unsent_offset == client_mp3->unsent->len)
     {
         refbuf_release(client_mp3->unsent);
         client_mp3->unsent = NULL;
-        client_mp3->unsent_offset = 0;
         client_mp3->in_metadata = 0;
         client_mp3->since_meta_block = 0;
-        return ret;
     }
-    if (!client_mp3->unsent)
-    {
-        client_mp3->unsent = refbuf_new(meta_len);
-        memcpy(client_mp3->unsent->data, metadata, meta_len);
-    }
-    client_mp3->unsent_offset += ret;
-    client_mp3->in_metadata = 1;
 
     return ret;
 }

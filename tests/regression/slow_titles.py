@@ -4,9 +4,10 @@
 usage: slow_titles.py <icecast binary> <template config> [port]
 
 A title block that was sent half has to be finished with its own other half: also when the
-title has changed since, and when the listener was moved to another source.
+title has changed since, and when the listener was moved to another source. A listener who ends up
+at another kind of stream is dropped, and nothing else.
 """
-import base64, concurrent.futures, functools, os, re, shutil, socket, struct, subprocess, sys, tempfile, time, urllib.parse, urllib.request
+import base64, concurrent.futures, functools, os, re, shutil, socket, ssl, struct, subprocess, sys, tempfile, time, urllib.parse, urllib.request
 
 binary, template = sys.argv[1:3]
 port = int(sys.argv[3]) if len(sys.argv) > 3 else 18126
@@ -20,6 +21,10 @@ MOUNTS = f"""
         <fallback-mount>/second.mp3</fallback-mount></mount>
     <mount type="normal"><mount-name>/second.mp3</mount-name><mp3-metadata-interval>{INTERVAL}</mp3-metadata-interval></mount>
     <mount type="normal"><mount-name>/first.ogg</mount-name><fallback-mount>/second.ogg</fallback-mount></mount>
+    <mount type="normal"><mount-name>/kind.ogg</mount-name><fallback-mount>/idle</fallback-mount></mount>
+    <mount type="normal"><mount-name>/kind.txt</mount-name><fallback-mount>/kind.webm</fallback-mount></mount>
+    <relay><local-mount>/idle</local-mount><on-demand>1</on-demand>
+        <upstream type="normal"><uri>http://127.0.0.1:{port}/change.mp3</uri></upstream></relay>
 """
 failed = []
 
@@ -75,11 +80,13 @@ def long_title(n):
     return f"Long {n} ".ljust(3000 + n % 7 * 100, "x")
 
 
-def listen(mount):
+def listen(mount, tls=False):
     s = socket.socket()
     s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
     s.settimeout(5)
-    s.connect(("127.0.0.1", port))
+    s.connect(("127.0.0.1", port + tls))
+    if tls:
+        s = ssl._create_unverified_context().wrap_socket(s)
     s.settimeout(1)
     time.sleep(0.02)  # the queue for new connections is short
     s.sendall(f"GET {mount} HTTP/1.0\r\nIcy-MetaData: 1\r\n\r\n".encode())
@@ -136,9 +143,9 @@ def check_ogg(what, body):
     return headers
 
 
-def slow_listeners(what, mount, feed, then, check=check, least=1):
+def slow_listeners(what, mount, feed, then, check=check, least=1, tls=False):
     """Listeners that stop reading at different places, and read on after `then`."""
-    listeners = [listen(mount) for _ in range(LISTENERS)]
+    listeners = [listen(mount, tls) for _ in range(LISTENERS)]
     time.sleep(0.3)
     feed()
     time.sleep(0.5)
@@ -157,12 +164,14 @@ def checks():
     s = source("/change.mp3")
     s.sendall(AUDIO * INTERVAL * 5)
     time.sleep(0.3)
+    # A dropped listener misses titles: there are 150.
     def feed():
         for n in range(150):
             set_title("/change.mp3", long_title(n) if n % 2 else f"Short {n}")
             s.sendall(AUDIO * INTERVAL)
             time.sleep(0.003)
-    slow_listeners("changing title", "/change.mp3", feed, lambda: None)
+    slow_listeners("changing title", "/change.mp3", feed, lambda: None, least=140)
+    slow_listeners("changing title over TLS", "/change.mp3", feed, lambda: None, least=140, tls=True)
     s.close()
 
     # The source leaves and the listeners go to one with a shorter title.
@@ -198,19 +207,49 @@ def checks():
             second.sendall(ogg_audio(2, 62 + n, 1))
     slow_listeners("moved Ogg listener", "/first.ogg", lambda: None, leave, check_ogg, 2)
     second.close()
+
+    # Another kind of stream: an on-demand relay is only known to be one when it runs.
+    s = source("/change.mp3")
+    first = source("/kind.ogg", "application/ogg")
+    first.sendall(opus_headers(1, b"x" * 60000) + ogg_audio(1, 2, 60))
+    text = source("/kind.txt", "text/plain")
+    text.sendall(b"text\n" * 1000)
+    webm = source("/kind.webm", "video/webm")
+    webm.sendall(b"\x1a\x45\xdf\xa3\x84abcd\x18\x53\x80\x67\x01" + b"\xff" * 7)
+    cluster = b"\x1f\x43\xb6\x75\x44\x00\xec\x43\xfd" + b"z" * 1021
+    webm.sendall(cluster * 5)
+    time.sleep(0.3)
+    listeners = [listen(m) for m in ("/kind.ogg", "/kind.txt") for _ in range(10)]
+    time.sleep(0.5)
+    first.close()
+    text.close()
+    time.sleep(0.3)
+    with concurrent.futures.ThreadPoolExecutor(20) as pool:
+        done = pool.map(read_all, listeners)
+        for _ in range(20):
+            time.sleep(0.05)
+            s.sendall(AUDIO * INTERVAL)
+            webm.sendall(cluster)
+    list(done)
     urllib.request.urlopen(f"http://127.0.0.1:{port}/status.xsl", timeout=5).read()
 
 
 def main():
     d = tempfile.mkdtemp()
     cfg = open(template).read()
-    cfg = re.sub(r"<port>\d+</port>", f"<port>{port}</port><so-sndbuf>16384</so-sndbuf>", cfg, count=1)  # or the system keeps megabytes for a listener
-    cfg = re.sub(r"<logdir>.*?</logdir>", f"<logdir>{d}</logdir>", cfg)
+    cfg = re.sub(r"<port>\d+</port>", f"<port>{port}</port><so-sndbuf>16384</so-sndbuf></listen-socket>"
+                 f"<listen-socket><port>{port + 1}</port><tls>1</tls><so-sndbuf>16384</so-sndbuf>", cfg, count=1)  # or the system keeps megabytes for a listener
+    cfg = re.sub(r"<logdir>.*?</logdir>", f"<logdir>{d}</logdir><tls-certificate>{d}/cert.pem</tls-certificate>", cfg)
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     cfg = re.sub(r"<webroot>.*?</webroot>", f"<webroot>{root}/web</webroot>", cfg)
     cfg = re.sub(r"<adminroot>.*?</adminroot>", f"<adminroot>{root}/admin</adminroot>", cfg)
     cfg = re.sub(r"<(source|admin)-password>.*?<", r"<\1-password>testpw<", cfg)
     cfg = cfg.replace("</icecast>", MOUNTS + "</icecast>")
+    cert = os.path.join(d, "cert.pem")
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=localhost", "-days", "2",
+                    "-keyout", cert, "-out", cert + ".crt"], check=True, capture_output=True)
+    with open(cert, "a") as f:
+        f.write(open(cert + ".crt").read())
     path = os.path.join(d, "icecast.xml")
     with open(path, "w") as f:
         f.write(cfg)
@@ -218,7 +257,7 @@ def main():
     if os.getuid() == 0:
         import pwd
         u = pwd.getpwnam("nobody")
-        for p in (d, path):
+        for p in (d, path, cert):
             os.chown(p, u.pw_uid, u.pw_gid)
         kw = dict(user=u.pw_uid, group=u.pw_gid, extra_groups=[])
     os.chmod(path, 0o600)
