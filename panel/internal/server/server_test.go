@@ -251,6 +251,9 @@ func TestConfigEndpoints(t *testing.T) {
 	c.want(409, "POST", "/restart", "{}")
 	c.want(200, "GET", "/stats?range=7d", "")
 	c.want(422, "GET", "/stats?range=1y", "")
+	c.want(200, "GET", "/titles?range=7d&sort=gain", "")
+	c.want(422, "GET", "/titles?range=7d&sort=title", "")
+	c.want(422, "GET", "/titles?sort=gain", "")
 	c.want(404, "GET", "/nothing", "")
 }
 

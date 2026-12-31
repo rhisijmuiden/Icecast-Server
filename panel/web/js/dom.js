@@ -65,6 +65,7 @@ const ICONS = {
   overview: 'M3 17V9M8 17V4M13 17v-6M18 17V7',
   stats: 'M2 14l5-6 4 4 7-9',
   mounts: 'M3 5h14M3 10h14M3 15h14',
+  website: 'M7 5l-5 5 5 5M13 5l5 5-5 5',
   passwords: 'M5 9V6a5 5 0 0110 0v3M4 9h12v8H4z',
   relays: 'M4 10a2 2 0 100-.1M16 4a2 2 0 100-.1M16 16a2 2 0 100-.1M7 9l6-4M7 11l6 4',
   mail: 'M2 5h16v11H2zM2 6l8 6 8-6',

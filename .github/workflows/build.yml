@@ -78,6 +78,9 @@ jobs:
         run: |
           python3 tests/regression/regression.py "$PWD/debian/icecast-server/usr/bin/icecast" "$PWD/debian/icecast.xml.template"
           python3 tests/regression/relay_tls.py "$PWD/debian/icecast-server/usr/bin/icecast" "$PWD/debian/icecast.xml.template"
+          python3 tests/regression/titles.py "$PWD/debian/icecast-server/usr/bin/icecast" "$PWD/debian/icecast.xml.template"
+          python3 tests/regression/start.py "$PWD/debian/icecast-server/usr/bin/icecast" "$PWD/debian/icecast.xml.template"
+          python3 tests/regression/slow_titles.py "$PWD/debian/icecast-server/usr/bin/icecast" "$PWD/debian/icecast.xml.template"
       - name: Install, start by hand and test
         shell: bash
         run: |

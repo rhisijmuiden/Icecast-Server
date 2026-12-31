@@ -206,6 +206,7 @@ int format_ebml_get_plugin(source_t *source)
     ebml_source_state_t *ebml_source_state = calloc(1, sizeof(ebml_source_state_t));
     format_plugin_t *plugin = calloc(1, sizeof(format_plugin_t));
 
+    plugin->type = FORMAT_TYPE_EBML;
     plugin->get_buffer = ebml_get_buffer;
     plugin->write_buf_to_client = ebml_write_buf_to_client;
     plugin->create_client_data = ebml_create_client_data;

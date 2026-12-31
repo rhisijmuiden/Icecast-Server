@@ -64,6 +64,45 @@ func TestByteCounters(t *testing.T) {
 	poll("y", 99000, 2, time.Hour, 0)        // panel was asleep
 }
 
+func TestPlays(t *testing.T) {
+	c := &Collector{}
+	now := time.Unix(1_800_000_000, 0)
+	begin := now.Unix()
+	poll := func(title string, started int64, listeners int, after time.Duration) *store.Play {
+		t.Helper()
+		now = now.Add(after)
+		got, _ := c.samples(&icecast.Stats{Instance: "x", Sources: []icecast.Source{
+			{Mount: "/a", Name: "Station", Title: title, TitleSince: started, Listeners: listeners, Since: begin, Live: true}}}, now)
+		return got[0].Play
+	}
+	if p := poll("One", begin, 5, 0); p == nil || p.Title != "One" || p.Before != nil {
+		t.Errorf("%+v", p)
+	}
+	if p := poll("Two", begin+60, 50, time.Minute); p == nil || p.Before != nil {
+		t.Errorf("listeners returning to a new source count for a title: %+v", p)
+	}
+	for range 5 {
+		poll("Two", begin+60, 60, time.Minute)
+	}
+	if p := poll("Three", begin+370, 70, time.Minute); p == nil || p.Before == nil || *p.Before != 60 {
+		t.Errorf("%+v", p)
+	}
+	for _, title := range []string{"", " ", "Station"} {
+		if p := poll(title, begin+400, 70, time.Minute); p != nil {
+			t.Errorf("%q: %+v", title, p)
+		}
+	}
+	if p := poll("Old Icecast", 0, 70, time.Minute); p != nil {
+		t.Errorf("%+v", p)
+	}
+	if p := poll(strings.Repeat("é", 5000), begin+500, 70, time.Minute); len(p.Title) != maxTitle {
+		t.Errorf("long title: %d", len(p.Title))
+	}
+	if p := poll("After a pause", begin+4000, 70, time.Hour); p == nil || p.Before != nil {
+		t.Errorf("%+v", p)
+	}
+}
+
 // Every step runs in a new panel process that only has the database.
 func TestAlertsSurviveRestart(t *testing.T) {
 	dir := t.TempDir()

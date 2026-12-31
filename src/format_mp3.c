@@ -62,6 +62,7 @@ static refbuf_t *mp3_get_no_meta (source_t *source);
 
 static int  format_mp3_create_client_data (source_t *source, client_t *client);
 static void free_mp3_client_data (client_t *client);
+static void mp3_align_client(client_t *client);
 static int format_mp3_write_buf_to_client(client_t *client);
 static void write_mp3_to_file (source_t *source, refbuf_t *refbuf);
 static void mp3_set_tag (format_plugin_t *plugin, const char *tag, const char *in_value, const char *charset);
@@ -70,10 +71,11 @@ static void format_mp3_apply_settings(client_t *client, format_plugin_t *format,
 
 typedef struct {
     unsigned int interval;
-    int metadata_offset;
     unsigned int since_meta_block;
     int in_metadata;
-    refbuf_t *associated;
+    refbuf_t *associated;       /* block sent last, only for comparing: it may be gone */
+    refbuf_t *unsent;           /* own copy of the block that is being sent */
+    unsigned int unsent_offset;
 } mp3_client_data;
 
 int format_mp3_get_plugin(source_t *source)
@@ -91,6 +93,7 @@ int format_mp3_get_plugin(source_t *source)
     plugin->write_buf_to_client = format_mp3_write_buf_to_client;
     plugin->write_buf_to_file = write_mp3_to_file;
     plugin->create_client_data = format_mp3_create_client_data;
+    plugin->align_client = mp3_align_client;
     plugin->free_plugin = format_mp3_free_plugin;
     plugin->set_tag = mp3_set_tag;
     plugin->apply_settings = format_mp3_apply_settings;
@@ -197,13 +200,21 @@ static void filter_shoutcast_metadata (source_t *source, char *metadata, unsigne
             p = calloc (1, len+1);
             if (p)
             {
+                const char *charset = source->format->charset;
+
                 memcpy (p, metadata+13, len);
+                /* Sources and relays send UTF-8 as well, without saying so. */
+                if (update_vc && xmlCheckUTF8((const xmlChar *)p))
+                    charset = NULL;
                 logging_playlist (source->mount, p, source->listeners);
                 event_emit_va("format-metadata-changed", EVENT_EXTRA_SOURCE, source, EVENT_EXTRA_LIST_END);
-                stats_event_conv (source->mount, "title", p, source->format->charset);
-                stats_event_conv (source->mount, "display-title", p, source->format->charset);
-                if (update_vc)
-                    format_set_vorbiscomment(source->format, MP3_METADATA_TITLE, p);
+                stats_event_conv (source->mount, "title", p, charset);
+                stats_event_conv (source->mount, "display-title", p, charset);
+                if (update_vc) {
+                    char *utf8 = charset ? util_conv_string (p, charset, "UTF-8") : NULL;
+                    format_set_vorbiscomment(source->format, MP3_METADATA_TITLE, utf8 ? utf8 : p);
+                    free (utf8);
+                }
                 yp_touch (source->mount);
                 free (p);
                 playlist_push_track(source->history, &source->format->vc);
@@ -258,9 +269,7 @@ static void mp3_set_title(source_t *source)
 {
     const char streamtitle[] = "StreamTitle='";
     const char streamurl[] = "StreamUrl='";
-    const char *in_url_artist = vorbis_comment_query(&source->format->vc, MP3_METADATA_ARTIST, 0);
-    const char *in_url_title = vorbis_comment_query(&source->format->vc, MP3_METADATA_TITLE, 0);
-    const char *in_url = vorbis_comment_query(&source->format->vc, MP3_METADATA_URL, 0);
+    const char *in_url_artist, *in_url_title, *in_url;
     char *url_artist = NULL;
     char *url_title = NULL;
     char *url = NULL;
@@ -273,6 +282,9 @@ static void mp3_set_title(source_t *source)
 
     /* make sure the url data does not disappear from under us */
     thread_mutex_lock (&source_mp3->url_lock);
+    in_url_artist = vorbis_comment_query(&source->format->vc, MP3_METADATA_ARTIST, 0);
+    in_url_title = vorbis_comment_query(&source->format->vc, MP3_METADATA_TITLE, 0);
+    in_url = vorbis_comment_query(&source->format->vc, MP3_METADATA_URL, 0);
 
     /* work out message length */
     if (in_url_artist) {
@@ -370,48 +382,53 @@ static void mp3_set_title(source_t *source)
  */
 static int send_stream_metadata (client_t *client, refbuf_t *associated)
 {
-    int ret = 0;
-    char *metadata;
-    int meta_len;
+    static const char no_title[] = "\001StreamTitle='';";
+    int ret;
+    unsigned int len;
     mp3_client_data *client_mp3 = client->format_data;
 
-    /* If there is a change in metadata then send it else
-     * send a single zero value byte in its place
-     */
-    if (associated && associated != client_mp3->associated)
+    if (client_mp3->unsent == NULL)
     {
-        metadata = associated->data + client_mp3->metadata_offset;
-        meta_len = associated->len - client_mp3->metadata_offset;
-    }
-    else
-    {
-        if (associated)
+        const char *metadata = no_title;
+
+        len = sizeof(no_title);
+        /* If there is a change in metadata then send it else
+         * send a single zero value byte in its place
+         */
+        if (associated && associated != client_mp3->associated)
+        {
+            metadata = associated->data;
+            len = associated->len;
+        }
+        else if (associated)
         {
             metadata = "\0";
-            meta_len = 1;
+            len = 1;
         }
-        else
-        {
-            char *meta = "\001StreamTitle='';";
-            metadata = meta + client_mp3->metadata_offset;
-            meta_len = 17 - client_mp3->metadata_offset;
-        }
-    }
-    ret = client_send_bytes(client, metadata, meta_len);
-
-    if (ret == meta_len)
-    {
         client_mp3->associated = associated;
-        client_mp3->metadata_offset = 0;
+
+        /* The client gets its own copy. Before all of it is sent the client may
+         * be at a buffer with another title, or at another source. It is made
+         * before the first try, as TLS wants to see the same address again. */
+        client_mp3->unsent = refbuf_new(len);
+        client_mp3->unsent_offset = 0;
+        memcpy(client_mp3->unsent->data, metadata, len);
+    }
+
+    len = client_mp3->unsent->len - client_mp3->unsent_offset;
+    ret = client_send_bytes(client, client_mp3->unsent->data + client_mp3->unsent_offset, len);
+    if (ret < 0)
+        ret = 0;
+    client_mp3->unsent_offset += ret;
+    client_mp3->in_metadata = 1;
+
+    if (client_mp3->unsent_offset == client_mp3->unsent->len)
+    {
+        refbuf_release(client_mp3->unsent);
+        client_mp3->unsent = NULL;
         client_mp3->in_metadata = 0;
         client_mp3->since_meta_block = 0;
-        return ret;
     }
-    if (ret > 0)
-        client_mp3->metadata_offset += ret;
-    else
-        ret = 0;
-    client_mp3->in_metadata = 1;
 
     return ret;
 }
@@ -680,8 +697,11 @@ static refbuf_t *mp3_get_filter_meta(source_t *source)
             ICECAST_LOG_DEBUG("shoutcast metadata %.*s", 4080, meta->data+1);
             if (strncmp (meta->data+1, "StreamTitle=", 12) == 0)
             {
+                /* mp3_set_tag() may change the tags at the same time */
+                thread_mutex_lock (&source_mp3->url_lock);
                 filter_shoutcast_metadata (source, source_mp3->build_metadata,
                         source_mp3->build_metadata_len, true);
+                thread_mutex_unlock (&source_mp3->url_lock);
                 refbuf_release (source_mp3->metadata);
                 source_mp3->metadata = meta;
                 source_mp3->inline_url = strstr (meta->data+1, "StreamUrl='");
@@ -767,9 +787,122 @@ static int format_mp3_create_client_data(source_t *source, client_t *client)
 }
 
 
+#define FRAME_HEADER_SIZE 6
+#define FRAME_MAX_SIZE 8191
+/* room for a start anywhere in the longest frame, and the two frames and the header after it */
+#define ALIGN_WINDOW (3 * FRAME_MAX_SIZE + FRAME_HEADER_SIZE)
+/* a source can make very small buffers, so limit how many of them a new client may cost */
+#define ALIGN_MAX_BUFFERS 256
+
+/* Length in bytes of the MPEG audio (layer I, II, III) or ADTS AAC frame with this header, 0 if it is no header.
+ * key gets the parts that stay the same from frame to frame.
+ */
+static size_t frame_length(const unsigned char h[FRAME_HEADER_SIZE], unsigned int *key)
+{
+    static const unsigned short bitrates[5][16] = { /* kbit/s */
+        {0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 0}, /* MPEG 1 layer I */
+        {0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 0},    /* MPEG 1 layer II */
+        {0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0},     /* MPEG 1 layer III */
+        {0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256, 0},    /* MPEG 2 layer I */
+        {0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0}          /* MPEG 2 layer II and III */
+    };
+    static const unsigned short samplerates[3] = {44100, 48000, 32000};
+    unsigned int version, layer, bitrate, samplerate, padding;
+
+    if (h[0] != 0xFF || (h[1] & 0xE0) != 0xE0)
+        return 0;
+
+    layer = 4 - ((h[1] >> 1) & 3);
+    if (layer == 4) /* ADTS */
+    {
+        size_t length = ((h[3] & 0x03) << 11) | (h[4] << 3) | (h[5] >> 5);
+
+        if ((h[1] & 0xF0) != 0xF0 || ((h[2] >> 2) & 0x0F) > 12 || length < 7)
+            return 0;
+        *key = (h[1] << 8) | (h[2] & 0xFC);
+        return length;
+    }
+
+    version = (h[1] >> 3) & 3; /* 3: MPEG 1, 2: MPEG 2, 0: MPEG 2.5 */
+    if (version == 1 || ((h[2] >> 2) & 3) == 3)
+        return 0;
+    samplerate = samplerates[(h[2] >> 2) & 3] >> (version == 3 ? 0 : version == 2 ? 1 : 2);
+    bitrate = bitrates[version == 3 ? layer - 1 : layer == 1 ? 3 : 4][h[2] >> 4] * 1000;
+    if (bitrate == 0)
+        return 0;
+    padding = (h[2] >> 1) & 1;
+    *key = (h[1] << 8) | (h[2] & 0x0C);
+
+    if (layer == 1)
+        return (12 * bitrate / samplerate + padding) * 4;
+    return (layer == 3 && version != 3 ? 72 : 144) * bitrate / samplerate + padding;
+}
+
+/* Let a new client start on the first byte of a frame. Browsers recognise such a stream at once. When it starts
+ * halfway through a frame they first collect 128 KiB, which takes seconds and much longer if the source is slow.
+ * Without three frames in a row the client stays where it is.
+ */
+static void mp3_align_client(client_t *client)
+{
+    refbuf_t *refbuf;
+    unsigned char *window = malloc(ALIGN_WINDOW);
+    size_t filled = 0, start;
+    int buffers = 0;
+
+    if (window == NULL)
+        return;
+
+    for (refbuf = client->refbuf; refbuf && filled < ALIGN_WINDOW && buffers < ALIGN_MAX_BUFFERS; refbuf = refbuf->next)
+    {
+        size_t len = refbuf->len;
+
+        if (len > ALIGN_WINDOW - filled)
+            len = ALIGN_WINDOW - filled;
+        memcpy(window + filled, refbuf->data, len);
+        filled += len;
+        buffers++;
+    }
+
+    for (start = 0; start < FRAME_MAX_SIZE && start < filled; start++)
+    {
+        unsigned int key = 0, first_key = 0;
+        size_t offset = start;
+        int frames;
+
+        for (frames = 0; frames < 3 && offset + FRAME_HEADER_SIZE <= filled; frames++)
+        {
+            size_t length = frame_length(window + offset, &key);
+
+            if (length == 0 || (frames && key != first_key))
+                break;
+            first_key = key;
+            offset += length;
+        }
+        if (frames < 3)
+            continue;
+
+        refbuf = client->refbuf;
+        while (start >= refbuf->len)
+        {
+            start -= refbuf->len;
+            refbuf = refbuf->next;
+        }
+        if (refbuf != client->refbuf)
+            client_set_queue(client, refbuf);
+        client->pos = start;
+        break;
+    }
+    free(window);
+}
+
+
 static void free_mp3_client_data (client_t *client)
 {
-    free (client->format_data);
+    mp3_client_data *client_mp3 = client->format_data;
+
+    if (client_mp3)
+        refbuf_release (client_mp3->unsent);
+    free (client_mp3);
     client->format_data = NULL;
 }
 

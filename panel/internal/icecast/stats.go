@@ -11,6 +11,7 @@ import (
 type xmlTrack struct {
 	Title   string `xml:"title"`
 	Creator string `xml:"creator"`
+	Started int64  `xml:"started"` // unix seconds
 }
 
 type xmlSource struct {
@@ -42,6 +43,7 @@ type Source struct {
 	Listeners, Peak                        int
 	BytesSent                              int64
 	Since                                  int64 // unix seconds, 0 = unknown
+	TitleSince                             int64 // start of the current title, 0 = unknown
 	Live                                   bool  // false for an idle on-demand or failing relay
 }
 
@@ -87,6 +89,9 @@ func (x xmlSource) source(now time.Time) Source {
 		Title: x.title(), ContentType: x.Type, Format: FormatLabel(x.Type, x.Subtype),
 		Listeners: x.Listeners, Peak: x.Peak, BytesSent: x.BytesSent, Since: unix(x.Start),
 	}
+	if n := len(x.Tracks); n > 0 && s.Title != "" {
+		s.TitleSince = x.Tracks[n-1].Started
+	}
 	s.Live = x.Type != "" && s.Since > 0
 	s.Bitrate = x.bitrate(now.Unix() - s.Since)
 	return s
@@ -107,16 +112,17 @@ func (x xmlSource) title() string {
 		}
 		return title
 	}
+	// The last track is the current one. Unlike the display title it also has the
+	// artist of Ogg streams and every character of MP3 titles.
+	if n := len(x.Tracks); n > 0 {
+		if t := join(x.Tracks[n-1].Creator, x.Tracks[n-1].Title); t != "" {
+			return t
+		}
+	}
 	if x.DisplayTitle != "" {
 		return x.DisplayTitle
 	}
-	if t := join(x.Artist, x.Title); t != "" {
-		return t
-	}
-	if n := len(x.Tracks); n > 0 { // newest last
-		return join(x.Tracks[n-1].Creator, x.Tracks[n-1].Title)
-	}
-	return ""
+	return join(x.Artist, x.Title)
 }
 
 // ParseBitrate reads an announced bitrate such as "128" or "128000"; 0 = unknown.

@@ -100,6 +100,7 @@ func (s *Server) Handler(web fs.FS, reloadAssets bool) http.Handler {
 	auth("GET /api/overview", s.overview)
 	auth("GET /api/stats", s.stats)
 	auth("GET /api/stats.csv", s.statsCSV)
+	auth("GET /api/titles", s.titles)
 	auth("GET /api/listen", s.listen)
 	auth("GET /api/mounts/listeners", s.listeners)
 	auth("POST /api/mounts/kick-listener", s.kickListener)
@@ -146,7 +147,7 @@ func (s *Server) Handler(web fs.FS, reloadAssets bool) http.Handler {
 	return securityHeaders(mux)
 }
 
-const csp = "default-src 'self'; img-src 'self' data:; media-src 'self' http: https:; " +
+const csp = "default-src 'self'; img-src 'self' data:; media-src 'self' http: https: blob:; " +
 	"style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
 func securityHeaders(next http.Handler) http.Handler {

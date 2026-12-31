@@ -160,6 +160,9 @@ func run(path string, mounts []mount, days int, seed uint64) error {
 		}
 		return out
 	}
+	if err := plays(s, mounts, now.AddDate(0, 0, -days), now, rnd); err != nil {
+		return err
+	}
 	busy := 0.0
 	for _, m := range mounts {
 		busy += m.busy
@@ -173,4 +176,37 @@ func run(path string, mounts []mount, days int, seed uint64) error {
 		}
 	}
 	return nil
+}
+
+// songs per mount; the first ones win listeners, the last ones lose them.
+var songs = []string{
+	"Mira Holm - Winterlicht", "Kolvik - Onder nul", "Trio Sneeuwuil - Stille haven", "Fjordlicht - Langzaam",
+	"De Dooiers - Eerste druppel", "Anna Berk - Noordwaarts", "Kompas - Lange nacht", "Vlok - Zonder geluid",
+	"Lumi - Spoor in de sneeuw", "Halve Maan - Kustlijn", "Riet - Wind mee", "Oost 7 - Tussenstop",
+	"Sanne Vuur - Gloed", "IJsvogel - Boven water", "Baken - Verder dan licht", "Mos - Traag groen",
+	"Kano - Stroomafwaarts", "Tegenwind - Dijk", "Nova Brandt - Klein vuur", "Station Zuid - Laatste trein",
+}
+
+func plays(s *store.Store, mounts []mount, from, to time.Time, rnd *rand.Rand) error {
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for i, m := range mounts {
+		for t := from; t.Before(to); {
+			k := int(float64(len(songs)) * math.Pow(rnd.Float64(), 1.3))
+			length := time.Duration(150+rnd.IntN(150)) * time.Second
+			before := m.busy * demand(t)
+			drawn := m.busy * (0.05 - 0.008*float64((k+7*i)%len(songs)) + rnd.NormFloat64()*0.02)
+			first, last := int(max(0, before)), int(max(0, before+drawn))
+			n := int(length / (30 * time.Second))
+			if _, err := tx.Exec(`REPLACE INTO plays(start,mount,title,sum,n,max,before,last) VALUES(?,?,?,?,?,?,?,?)`,
+				t.Unix(), m.id, songs[k], (first+last)*n/2, n, max(first, last), first, last); err != nil {
+				return err
+			}
+			t = t.Add(length)
+		}
+	}
+	return tx.Commit()
 }

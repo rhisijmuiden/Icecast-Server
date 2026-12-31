@@ -133,6 +133,9 @@ struct _client_tag {
     /* Format-handler-specific data for this client */
     void *format_data;
 
+    /* the format_type_t that format_data belongs to, set with the headers */
+    int format_type;
+
     /* function to call to release format specific resources */
     void (*free_client_data)(client_t *client);
 

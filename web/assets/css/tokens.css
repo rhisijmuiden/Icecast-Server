@@ -1,6 +1,6 @@
 /* House style "Glacier". Every colour, radius and font of the interface comes from here. */
 @font-face{font-family:"Schibsted Grotesk";src:url("../fonts/schibsted-grotesk-latin-wght-normal.woff2") format("woff2");font-weight:400 900;font-display:swap}
-:root{
+:root,[data-theme=light]{
   --font:"Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;
   --deep:#083D4A; --deep-2:#0D4F5F; --on-deep:#FFFFFF; --on-deep-muted:#A9CDD3;
   --melt:#0B7285; --on-melt:#FFFFFF;
@@ -12,7 +12,7 @@
   --r-s:6px; --r-m:12px; --r-pill:999px;
   color-scheme:light;
 }
-:root[data-theme=dark]{
+[data-theme=dark]{
   --deep:#041B22; --deep-2:#0C3743; --on-deep-muted:#9BBEC5;
   --melt:#7FD3DE; --on-melt:#06232B;
   --flare-text:#FF8C70;

@@ -50,6 +50,8 @@ typedef struct _format_plugin_tag
     void (*write_buf_to_file)(source_t *source, refbuf_t *refbuf);
     void (*on_file_close)(source_t *source);
     int (*create_client_data)(source_t *source, client_t *client);
+    /* optional: moves a new client from the start of its first buffer to the start of a frame */
+    void (*align_client)(client_t *client);
     void (*set_tag)(struct _format_plugin_tag *plugin, const char *tag, const char *value, const char *charset);
     void (*free_plugin)(struct _format_plugin_tag *self);
     void (*apply_settings)(client_t *client, struct _format_plugin_tag *format, mount_proxy *mount);
