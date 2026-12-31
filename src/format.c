@@ -116,12 +116,31 @@ int format_get_plugin(format_type_t type, source_t *source)
 }
 
 
+/* A client that was moved keeps the format_data of its first source, so it can
+ * only go on with the same type of stream. source_move_clients() checks that,
+ * but can not when the destination is an on-demand relay that is still idle.
+ */
+static int check_client_format(source_t *source, client_t *client)
+{
+    if (client->format_type == (int)source->format->type)
+        return 0;
+
+    ICECAST_LOG_INFO("Client %lu (%s) comes from a different type of stream than %#H, removing",
+            client->con->id, client->con->ip, source->mount);
+    client->con->error = 1;
+    return -1;
+}
+
+
 /* clients need to be start from somewhere in the queue so we will look for
  * a refbuf which has been previously marked as a sync point.
  */
 static void find_client_start(source_t *source, client_t *client)
 {
     refbuf_t *refbuf = source->burst_point;
+
+    if (check_client_format(source, client) < 0)
+        return;
 
     /* we only want to attempt a burst at connection time, not midstream
      * however streams like theora may not have the most recent page marked as
@@ -247,6 +266,8 @@ int format_check_http_buffer(source_t *source, client_t *client)
 
     if (client->pos == refbuf->len)
     {
+        if (check_client_format(source, client) < 0)
+            return -1;
         client->write_to_client = source->format->write_buf_to_client;
         client->check_buffer = format_check_file_buffer;
         client->intro_offset = 0;
@@ -468,6 +489,7 @@ static int format_prepare_headers (source_t *source, client_t *client)
     ptr += bytes;
 
     client->refbuf->len -= remaining;
+    client->format_type = source->format->type;
     if (source->format->create_client_data)
         if (source->format->create_client_data (source, client) < 0) {
             ICECAST_LOG_ERROR("Client format header generation failed. "

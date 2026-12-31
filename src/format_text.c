@@ -101,6 +101,7 @@ int format_text_get_plugin(source_t *source)
 
     ICECAST_LOG_DEBUG("Opening text format for source %p", source);
 
+    plugin->type = FORMAT_TYPE_TEXT;
     plugin->get_buffer = text_get_buffer;
     plugin->write_buf_to_client = format_generic_write_to_client;
     plugin->create_client_data = NULL;
