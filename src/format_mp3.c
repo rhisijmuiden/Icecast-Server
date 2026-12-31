@@ -71,10 +71,11 @@ static void format_mp3_apply_settings(client_t *client, format_plugin_t *format,
 
 typedef struct {
     unsigned int interval;
-    int metadata_offset;
     unsigned int since_meta_block;
     int in_metadata;
-    refbuf_t *associated;
+    refbuf_t *associated;       /* block sent last, only for comparing: it may be gone */
+    refbuf_t *unsent;           /* own copy of the rest of a block that was sent partly */
+    unsigned int unsent_offset;
 } mp3_client_data;
 
 int format_mp3_get_plugin(source_t *source)
@@ -381,47 +382,60 @@ static void mp3_set_title(source_t *source)
  */
 static int send_stream_metadata (client_t *client, refbuf_t *associated)
 {
-    int ret = 0;
-    char *metadata;
-    int meta_len;
+    static const char no_title[] = "\001StreamTitle='';";
+    int ret;
+    const char *metadata;
+    unsigned int meta_len;
     mp3_client_data *client_mp3 = client->format_data;
 
-    /* If there is a change in metadata then send it else
-     * send a single zero value byte in its place
-     */
-    if (associated && associated != client_mp3->associated)
+    if (client_mp3->unsent)
     {
-        metadata = associated->data + client_mp3->metadata_offset;
-        meta_len = associated->len - client_mp3->metadata_offset;
+        /* Finish the block that was started. By now the client may be at a
+         * buffer with another title, or at another source. */
+        metadata = client_mp3->unsent->data + client_mp3->unsent_offset;
+        meta_len = client_mp3->unsent->len - client_mp3->unsent_offset;
     }
     else
     {
-        if (associated)
+        /* If there is a change in metadata then send it else
+         * send a single zero value byte in its place
+         */
+        if (associated && associated != client_mp3->associated)
+        {
+            metadata = associated->data;
+            meta_len = associated->len;
+        }
+        else if (associated)
         {
             metadata = "\0";
             meta_len = 1;
         }
         else
         {
-            char *meta = "\001StreamTitle='';";
-            metadata = meta + client_mp3->metadata_offset;
-            meta_len = 17 - client_mp3->metadata_offset;
+            metadata = no_title;
+            meta_len = sizeof(no_title);
         }
+        client_mp3->associated = associated;
     }
     ret = client_send_bytes(client, metadata, meta_len);
+    if (ret < 0)
+        ret = 0;
 
-    if (ret == meta_len)
+    if ((unsigned int)ret == meta_len)
     {
-        client_mp3->associated = associated;
-        client_mp3->metadata_offset = 0;
+        refbuf_release(client_mp3->unsent);
+        client_mp3->unsent = NULL;
+        client_mp3->unsent_offset = 0;
         client_mp3->in_metadata = 0;
         client_mp3->since_meta_block = 0;
         return ret;
     }
-    if (ret > 0)
-        client_mp3->metadata_offset += ret;
-    else
-        ret = 0;
+    if (!client_mp3->unsent)
+    {
+        client_mp3->unsent = refbuf_new(meta_len);
+        memcpy(client_mp3->unsent->data, metadata, meta_len);
+    }
+    client_mp3->unsent_offset += ret;
     client_mp3->in_metadata = 1;
 
     return ret;
@@ -892,7 +906,11 @@ static void mp3_align_client(client_t *client)
 
 static void free_mp3_client_data (client_t *client)
 {
-    free (client->format_data);
+    mp3_client_data *client_mp3 = client->format_data;
+
+    if (client_mp3)
+        refbuf_release (client_mp3->unsent);
+    free (client_mp3);
     client->format_data = NULL;
 }
 

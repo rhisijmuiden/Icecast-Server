@@ -75,10 +75,9 @@ static int write_buf_to_client(client_t *client);
 
 struct ogg_client
 {
-    refbuf_t *headers;
-    refbuf_t *header_page;
-    unsigned pos;
-    int headers_sent;
+    refbuf_t *headers;          /* headers sent last, only for comparing: they may be gone */
+    refbuf_t *unsent;           /* own copy of headers that are being sent */
+    unsigned int unsent_offset;
 };
 
 
@@ -485,7 +484,6 @@ static int create_ogg_client_data (source_t *source, client_t *client)
 
     if (client_data)
     {
-        client_data->headers_sent = 1;
         client->format_data = client_data;
         client->free_client_data = free_ogg_client_data;
         ret = 0;
@@ -496,49 +494,56 @@ static int create_ogg_client_data (source_t *source, client_t *client)
 
 static void free_ogg_client_data (client_t *client)
 {
-    free (client->format_data);
+    struct ogg_client *client_data = client->format_data;
+
+    if (client_data)
+        refbuf_release (client_data->unsent);
+    free (client_data);
     client->format_data = NULL;
 }
 
 
 /* send out the header pages. These are for all codecs but are
- * in the order for the stream, ie BOS pages first
+ * in the order for the stream, ie BOS pages first. The client gets its own
+ * copy: it may be moved to another source before all of it is sent.
+ * Check client_data->unsent afterwards to see if everything has been sent.
  */
 static int send_ogg_headers (client_t *client, refbuf_t *headers)
 {
     struct ogg_client *client_data = client->format_data;
-    refbuf_t *refbuf;
-    int written = 0;
+    unsigned int len;
+    int ret;
 
-    if (client_data->headers_sent)
+    if (client_data->unsent == NULL)
     {
-        client_data->header_page = headers;
-        client_data->pos = 0;
-        client_data->headers_sent = 0;
-    }
-    refbuf = client_data->header_page;
-    while (refbuf)
-    {
-        char *data = refbuf->data + client_data->pos;
-        unsigned len = refbuf->len - client_data->pos;
-        int ret;
+        const refbuf_t *page;
 
-        ret = client_send_bytes(client, data, len);
-        if (ret > 0)
-            written += ret;
-        if (ret < (int) len)
-            return written ? written : -1;
-        client_data->pos += ret;
-        if (client_data->pos == refbuf->len)
+        len = 0;
+        for (page = headers; page; page = page->next)
+            len += page->len;
+        client_data->headers = headers;
+        if (len == 0)
+            return 0;
+        client_data->unsent = refbuf_new (len);
+        client_data->unsent_offset = 0;
+        len = 0;
+        for (page = headers; page; page = page->next)
         {
-            refbuf = refbuf->next;
-            client_data->header_page = refbuf;
-            client_data->pos = 0;
+            memcpy (client_data->unsent->data + len, page->data, page->len);
+            len += page->len;
         }
     }
-    client_data->headers_sent = 1;
-    client_data->headers = headers;
-    return written;
+
+    len = client_data->unsent->len - client_data->unsent_offset;
+    ret = client_send_bytes (client, client_data->unsent->data + client_data->unsent_offset, len);
+    if (ret > 0)
+        client_data->unsent_offset += ret;
+    if (client_data->unsent_offset == client_data->unsent->len)
+    {
+        refbuf_release (client_data->unsent);
+        client_data->unsent = NULL;
+    }
+    return ret;
 }
 
 
@@ -555,13 +560,17 @@ static int write_buf_to_client(client_t *client)
 
     do
     {
-        if (client_data->headers != refbuf->associated)
+        ret = 0;
+        /* finish what was started, then see if this page has other headers */
+        while (client_data->unsent || client_data->headers != refbuf->associated)
         {
             ret = send_ogg_headers (client, refbuf->associated);
-            if (client_data->headers_sent == 0)
+            if (client_data->unsent)
                 break;
             written += ret;
         }
+        if (client_data->unsent)
+            break;
         ret = client_send_bytes (client, buf, len);
 
         if (ret > 0)
